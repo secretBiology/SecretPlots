@@ -253,6 +253,11 @@ visible chart conventions; they are not affiliated with those publishers and
 use open fallback fonts. You can [write your own preset](https://secretplots.readthedocs.io/en/latest/presets/#make-your-own-preset)
 in a few lines of TOML.
 
+For a two-panel manuscript figure, pass the plots to
+`sp.panels(left, right, preset="nature", width="double", gutter="5mm")`
+and call `.save("figure.pdf")`. The [paired figure example](docs/paired-figures.md)
+shows how to keep the same group colors and markers after filtering one panel.
+
 ## Plot types
 
 | | |

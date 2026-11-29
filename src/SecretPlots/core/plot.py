@@ -24,14 +24,14 @@ from matplotlib.backend_bases import RendererBase
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_rgba
 from matplotlib.dates import DateFormatter
-from matplotlib.figure import Figure
+from matplotlib.figure import Figure, SubFigure
 from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter
+from matplotlib.ticker import FixedLocator, FuncFormatter, MultipleLocator
 from matplotlib.transforms import ScaledTranslation
 
 from SecretPlots import presets
 from SecretPlots.core import state
-from SecretPlots.core.chrome import ChromeText, apply_chrome, text_props
+from SecretPlots.core.chrome import ChromeText, apply_chrome, checked_text, text_props
 from SecretPlots.core.colors import extend_palette, with_alpha
 from SecretPlots.core.resolve import Style, checked_size, resolve
 from SecretPlots.core.units import Length
@@ -127,8 +127,8 @@ def _outside_anchor(ax: Axes, side: str, offset_in: float) -> dict[str, Any]:
 def _root_figure(artist: Artist) -> Figure:
     """Find the root figure, including on Matplotlib 3.9 and nested SubFigures."""
     root = artist.get_figure()
-    while root is not None and not isinstance(root, Figure):
-        root = root.get_figure()
+    if isinstance(root, SubFigure):
+        root = root.canvas.figure
     if not isinstance(root, Figure):
         raise ValueError("artist is not attached to a figure")
     return root
@@ -140,6 +140,26 @@ def _renderer(fig: Figure) -> RendererBase:
         renderer: RendererBase = get()
         return renderer
     return fig._get_renderer()  # type: ignore[attr-defined, no-any-return]
+
+
+def _save_figure(
+    fig: Figure,
+    style: Style,
+    path: str | PathLike[str],
+    *,
+    dpi: float | None = None,
+    **kwargs: Any,
+) -> None:
+    suffix = Path(path).suffix.lstrip(".").lower()
+    if suffix and suffix not in style.target.formats:
+        emit(
+            FormatWarning,
+            f"Preset {style.preset.name!r} expects "
+            f"{', '.join(style.target.formats)}; "
+            f"saving .{suffix} anyway.",
+        )
+    with style.rc_context():
+        fig.savefig(path, dpi=dpi or style.target.dpi, **kwargs)
 
 
 def _restyle_axes(ax: Axes, style: Style) -> None:
@@ -304,6 +324,7 @@ class Plot(ABC):
         self._axis_formats: dict[
             RefAxis, tuple[str, int, str, str, float, str | None]
         ] = {}
+        self._axis_ticks: dict[RefAxis, tuple[tuple[float, ...], float | None]] = {}
         self._overrides: dict[str, Any] = {}
         self._labels: dict[str, str] = {}
         self._label_styles: dict[str, dict[str, Any]] = {}
@@ -365,6 +386,41 @@ class Plot(ABC):
             memo[id(self._body)] = type(self._body)()
         result = copy.deepcopy(self, memo)
         return result._changed()
+
+    def ticks(
+        self,
+        axis: RefAxis,
+        positions: Sequence[float] | None = None,
+        *,
+        every: float | None = None,
+    ) -> Self:
+        """Place major ticks on a displayed numeric axis. Omit both to reset.
+
+        Args:
+            axis: Displayed "x" or "y" axis, including horizontal plots.
+            positions: Exact data coordinates. Axis limits stay unchanged.
+            every: Positive interval for regularly spaced ticks on a linear axis.
+        """
+        if axis not in ("x", "y"):
+            raise ValueError("axis must be 'x' or 'y'")
+        if every is not None and positions is not None:
+            raise ValueError("Choose positions or every")
+        if every is not None and (
+            isinstance(every, bool) or not math.isfinite(every) or every <= 0
+        ):
+            raise ValueError("every must be finite and positive")
+        if isinstance(positions, str | bytes):
+            raise ValueError("positions must be a sequence of numbers")
+        if positions is None and every is None:
+            self._axis_ticks.pop(axis, None)
+        else:
+            values = () if positions is None else tuple(float(v) for v in positions)
+            if positions is not None and (
+                not values or not all(map(math.isfinite, values))
+            ):
+                raise ValueError("positions must contain finite numeric values")
+            self._axis_ticks[axis] = (values, every)
+        return self._changed()
 
     def format_axis(
         self,
@@ -965,16 +1021,7 @@ class Plot(ABC):
         fig = self.fig
         assert self._style is not None
         style = self._style
-        suffix = Path(path).suffix.lstrip(".").lower()
-        if suffix and suffix not in style.target.formats:
-            emit(
-                FormatWarning,
-                f"Preset {style.preset.name!r} expects "
-                f"{', '.join(style.target.formats)}; "
-                f"saving .{suffix} anyway.",
-            )
-        with style.rc_context():
-            fig.savefig(path, dpi=dpi or style.target.dpi, **kwargs)
+        _save_figure(fig, style, path, dpi=dpi, **kwargs)
         return self
 
     def show(self) -> None:
@@ -1098,21 +1145,37 @@ class Plot(ABC):
                 )
 
     # --------------------------------------------------------------- helpers
+    def _label_props(self, style: Style, key: str) -> dict[str, Any]:
+        return checked_text(style, f"{key} label size", self._label_styles.get(key, {}))
+
+    def _place_ticks(self, ax: Axes, axis: RefAxis) -> None:
+        values, every = self._axis_ticks[axis]
+        target = ax.xaxis if axis == "x" else ax.yaxis
+        if self._refline_categories(axis) is not None or _is_date_axis(target):
+            raise DataShapeError("ticks() needs a numeric axis")
+        if target.get_scale() == "log" and (every is not None or min(values) <= 0):
+            raise DataShapeError("Log axes need explicit positive tick positions")
+        target.set_major_locator(
+            FixedLocator(values) if every is None else MultipleLocator(every)
+        )
+
     def _finish_axes(self, ax: Axes, style: Style) -> None:
         defaults = self._default_labels()
         show_defaults = bool(style.theme.axis_titles)
         for key, setter in (("x", ax.set_xlabel), ("y", ax.set_ylabel)):
             label = self._labels.get(key, defaults.get(key) if show_defaults else None)
             if label:
-                setter(label, **self._label_styles.get(key, {}))
+                setter(label, **self._label_props(style, key))
         if self._labels.get("title"):
-            ax.set_title(self._labels["title"], **self._label_styles.get("title", {}))
+            ax.set_title(self._labels["title"], **self._label_props(style, "title"))
         for axis, (low, high) in self._limits.items():
             (ax.set_xlim if axis == "x" else ax.set_ylim)(low, high)
         if "x" in self._log_axes:
             ax.set_xscale("log")
         if "y" in self._log_axes:
             ax.set_yscale("log")
+        for axis in self._axis_ticks:
+            self._place_ticks(ax, axis)
         for axis, options in self._axis_formats.items():
             kind, decimals, prefix, suffix, scale, date_format = options
             target = ax.xaxis if axis == "x" else ax.yaxis
@@ -1162,13 +1225,16 @@ class Plot(ABC):
             )
         if not grouped:
             return {None: self._faded(theme.primary or "#4589ff")}
-        base = extend_palette(
-            theme.palette or (),
-            len(groups),
-            background=theme.background or "#ffffff",
-            source=f"the palette from {style.provenance['palette']}",
-        )
-        colors = {g: self._color_map.get(g, base[i]) for i, g in enumerate(groups)}
+        if all(g in self._color_map for g in groups):
+            colors = {g: self._color_map[g] for g in groups}
+        else:
+            base = extend_palette(
+                theme.palette or (),
+                len(groups),
+                background=theme.background or "#ffffff",
+                source=f"the palette from {style.provenance['palette']}",
+            )
+            colors = {g: self._color_map.get(g, base[i]) for i, g in enumerate(groups)}
         if highlight:
             muted = theme.muted or "#c6c6c6"
             colors = {

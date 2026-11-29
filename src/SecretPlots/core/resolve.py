@@ -76,6 +76,11 @@ class Style:
             f"label {self.sizes.label:.2f}, "
             f"title {self.sizes.title:.2f}",
         ]
+        if self.preset.parent:
+            lines.append(
+                "preset inheritance: "
+                + " -> ".join(p.name for p in self.preset.lineage())
+            )
         lines += [
             f"{k} = {getattr(self.theme, k)!r} <- {v}"
             for k, v in self.provenance.items()
@@ -358,8 +363,11 @@ def resolve(
     """
     layers = [
         Layer(PLOT_LAYER, overrides or Theme()),
-        Layer(f"preset {preset.name!r} [plots.{kind}]", preset.plot_theme(kind)),
-        Layer(f"preset {preset.name!r}", preset.theme),
+        *(
+            Layer(f"preset {p.name!r} [plots.{kind}]", p.plot_theme(kind))
+            for p in preset.lineage()
+        ),
+        *(Layer(f"preset {p.name!r}", p.theme) for p in preset.lineage()),
         Layer(f"theme {theme.name!r}", theme),
         Layer(f"theme {BASE_THEME.name!r} (base)", BASE_THEME),
     ]

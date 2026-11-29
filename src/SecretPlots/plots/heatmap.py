@@ -245,7 +245,8 @@ class _Beside:
     def __call__(self, child: _AxesBase, renderer: RendererBase | None) -> Bbox:
         fig = _root_figure(self.parent)
         assert fig is not None
-        width, height = fig.get_size_inches()
+        owner = self.parent.figure
+        width, height = owner.bbox.width / fig.dpi, owner.bbox.height / fig.dpi
         box = self.parent.get_position(original=False)
         if self.side == "left":
             x1 = box.x0 - self.offset / width
@@ -273,7 +274,7 @@ class _ColorbarLocator:
         renderer = renderer or _renderer(fig)
         dpi = fig.dpi
         box = self.parent.get_window_extent(renderer)
-        width, height = fig.bbox.width, fig.bbox.height
+        to_local = self.parent.figure.transSubfigure.inverted()
         if self.side == "right":
             labels = self.parent.yaxis.get_tightbbox(renderer)
             edges = [box.x1, labels.x1 if labels else box.x1]
@@ -290,20 +291,14 @@ class _ColorbarLocator:
             length = min(box.height, max(_COLORBAR_MIN_LENGTH * dpi, box.height / 2))
             y1 = box.y1
             return Bbox.from_extents(
-                x0 / width,
-                (y1 - length) / height,
-                (x0 + _COLORBAR_WIDTH * dpi) / width,
-                y1 / height,
-            )
+                x0, y1 - length, x0 + _COLORBAR_WIDTH * dpi, y1
+            ).transformed(to_local)
         labels = self.parent.xaxis.get_tightbbox(renderer)
         y1 = min(box.y0, labels.y0 if labels else box.y0) - self.pad * dpi
         length = min(box.width, max(_COLORBAR_MIN_LENGTH * dpi, box.width / 2))
         return Bbox.from_extents(
-            box.x0 / width,
-            (y1 - _COLORBAR_WIDTH * dpi) / height,
-            (box.x0 + length) / width,
-            y1 / height,
-        )
+            box.x0, y1 - _COLORBAR_WIDTH * dpi, box.x0 + length, y1
+        ).transformed(to_local)
 
 
 class _BelowColorbar(BboxBase):
@@ -326,7 +321,9 @@ class _BelowColorbar(BboxBase):
     def get_points(self) -> np.ndarray:
         fig = _root_figure(self.parent)
         assert fig is not None
-        box = self.locator(self.parent, None).transformed(fig.transFigure)
+        box = self.locator(self.parent, None).transformed(
+            self.parent.figure.transSubfigure
+        )
         if self.under:  # colorbar on the right: legend under it
             y = box.y0 - 4 * _PAD * fig.dpi
         else:  # no colorbar there: legend at the top, right of the row labels
@@ -1431,7 +1428,7 @@ class HeatmapPlot(Plot):
         if fmt:
             template = fmt if "{" in fmt else "{:" + fmt + "}"
             formatter = lambda value, _: template.format(value)  # noqa: E731
-        bar: Colorbar = fig.colorbar(
+        bar: Colorbar = ax.figure.colorbar(
             mesh,
             cax=cax,
             orientation="vertical" if position == "right" else "horizontal",

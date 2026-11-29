@@ -194,9 +194,9 @@ class _PanelLocator:
         self.parent, self.index, self.count, self.gap = parent, index, count, gap
 
     def __call__(self, ax: Any, renderer: RendererBase | None) -> Bbox:
-        fig = _root_figure(self.parent)
+        fig = self.parent.figure
         box = self.parent.get_position(original=True)
-        gap = self.gap / fig.get_size_inches()[0]
+        gap = self.gap * fig.dpi / fig.bbox.width
         width = max((box.width - gap * (self.count - 1)) / self.count, 1e-4)
         x0 = box.x0 + self.index * (width + gap)
         return Bbox.from_bounds(x0, box.y0, width, box.height)
@@ -1100,7 +1100,7 @@ class ForestPlot(Plot):
                 child.patch.set_visible(False)
                 panels.append(child)
             body.frame = BboxTransformTo(
-                TransformedBbox(ax._originalPosition, fig.transSubfigure)  # type: ignore[attr-defined]
+                TransformedBbox(ax._originalPosition, ax.figure.transSubfigure)  # type: ignore[attr-defined]
             )
         else:
             body.frame = ax.transAxes
@@ -1613,7 +1613,7 @@ class ForestPlot(Plot):
                 "fontweight": style.theme.title_weight,
                 "color": style.theme.text_color,
             }
-            | self._label_styles.get("title", {}),
+            | self._label_props(style, "title"),
         )
 
     def _draw_legend(

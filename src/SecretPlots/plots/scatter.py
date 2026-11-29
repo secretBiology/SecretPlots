@@ -13,6 +13,7 @@ from matplotlib.markers import MarkerStyle
 
 from SecretPlots.core.colors import combined_alpha
 from SecretPlots.core.data import _order, _relabel, _rename_map
+from SecretPlots.core.groups import group_styles
 from SecretPlots.core.missing import DropPolicy, handle_missing
 from SecretPlots.core.plot import Plot
 from SecretPlots.core.resolve import Style
@@ -277,6 +278,7 @@ class ScatterPlot(Plot):
 
     def __init__(self, points: _Points) -> None:
         super().__init__()
+        self._group_markers: dict[Any, str] = {}
         self._points = points
         self._fit_kind: FitKind | None = None
         self._fit_ci: float | None = 0.95
@@ -358,15 +360,25 @@ class ScatterPlot(Plot):
         small, large = _SIZE_RANGE
         return np.asarray(base**2 * (small + (large - small) * rel))
 
-    def encode_groups(self) -> Self:
-        """Identify hue groups by color and marker shape, replacing style=."""
+    def encode_groups(
+        self, styles: Mapping[Any, Mapping[str, str]] | None = None
+    ) -> Self:
+        """Identify hue groups by color and marker shape, replacing style=.
+
+        Args:
+            styles: Optional hue name to color and marker mappings. A linestyle
+                can be included when sharing the mapping with line plots.
+        """
         groups = self._points.hue_order
         if groups is None:
             raise DataShapeError("encode_groups() needs hue= groups")
-        if len(groups) > len(_MARKERS):
+        colors, shapes, _ = group_styles(styles)
+        if any(v not in shapes for v in groups[len(_MARKERS) :]):
             raise DataShapeError(
                 f"Only {len(_MARKERS)} distinct marker shapes are available"
             )
+        self._group_markers = shapes
+        self._color_map.update(colors)
         frame = self._points.frame.copy()
         frame["style"] = frame["hue"]
         self._points = replace(
@@ -384,7 +396,7 @@ class ScatterPlot(Plot):
         colors = self._group_colors(
             style, groups, grouped=self._points.hue_order is not None
         )
-        shapes = _shapes(theme, self._points.style_order or [])
+        shapes = _shapes(theme, self._points.style_order or []) | self._group_markers
         base = float(theme.marker_size or 5.0)
         areas = self._areas(frame["size"] if "size" in frame else frame["x"], base)
 

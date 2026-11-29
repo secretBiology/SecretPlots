@@ -70,7 +70,7 @@ def load(path: str | PathLike[str]) -> Preset:
         data: dict[str, Any] = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         raise PresetError(f"{path}: invalid TOML ({exc})") from None
-    return preset_from_mapping(data, source=str(path))
+    return preset_from_mapping(data, source=str(path), lookup=get)
 
 
 def register(

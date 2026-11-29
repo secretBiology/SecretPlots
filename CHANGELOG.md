@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Line and scatter plots accept named group styles through `.encode_groups(styles)`.
+- `.ticks(axis, positions)` and `.ticks(axis, every=...)` set major numeric ticks.
+- Custom TOML presets can extend a registered preset with `extends`.
+- `sp.panels(left, right, ...)` exports two labeled panels at a preset width.
+- Explicit label and chrome font sizes now follow preset warnings and limits.
+
 ## [3.1.0] - 2026-11-20
 
 ### Added

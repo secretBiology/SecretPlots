@@ -28,6 +28,11 @@ rendering, copying, axis formatting, reference lines, and export from `Plot`.
 
 ::: SecretPlots.core.plot.Plot
 
+## Paired figures
+
+::: SecretPlots.panels
+::: SecretPlots.PanelFigure
+
 ## Bar
 
 Bars for one value per category, grouped or stacked by `hue`, with error bars

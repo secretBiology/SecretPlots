@@ -83,6 +83,7 @@ nav:
       - Violin and raincloud: plots/violin.md
   - Publishing:
       - Journal-ready figures: publication.md
+      - Paired figures: paired-figures.md
       - Presets and themes: presets.md
       - Data, formatting and export: usage.md
   - API reference: api.md

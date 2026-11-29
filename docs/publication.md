@@ -200,26 +200,26 @@ this chain leaves them out.)*
 
 ## Multi-panel figures
 
-Most journals want a figure such as "Figure 2a–d" as one file. The most
-reliable workflow is to export each panel at its **final physical size** and
-assemble them in your layout tool (Illustrator, Inkscape, Affinity, or LaTeX
-`subfigure`) without rescaling:
+Use `sp.panels()` to fit two plots into one journal-width figure. The preset
+sets the panel letters, type sizes and export settings. Here both panels use
+the same week ticks, and the second shows a logarithmic response axis.
 
 ```python
-half = {"width": "89mm", "height": "60mm"}     # two panels across a 183 mm page
-panel_a = trial.copy().preset("nature").size(**half)
-panel_b = trial.copy().preset("nature").size(**half).log("y")
-panel_a.save("fig2a.pdf")
-panel_b.save("fig2b.pdf")
+linear = trial.copy().ticks("x", every=4).labels(title="Linear response")
+logarithmic = linear.copy().log("y").labels(title="Log response")
+figure = sp.panels(linear, logarithmic, preset="nature", width="double",
+                   height="65mm", gutter="5mm")
+figure.save("fig2.pdf")
 ```
 
-Because each panel uses the same preset, text sizes and line weights match
-across panels. Add the bold panel letters (**a**, **b**, …) in the layout tool,
-where they are easy to align. To assemble the panels in matplotlib instead,
-draw each plot into your own axes with `plot.render(ax=...)`: fonts, tick
-sizes and line weights follow the plot's preset, while the figure size and
-layout are yours, so create the figure at its final size; see
-[data, formatting and export](usage.md#export-and-matplotlib).
+For a complete example with a filtered cohort, see
+[paired figures](paired-figures.md). For grids with more than two panels,
+place each plot on your own Matplotlib axes with `render(ax=...)`.
+
+Explicit font sizes on axis labels, plot titles, headlines, subtitles, notes
+and sources follow the legend's preset checks. The default keeps the explicit
+size and warns. With `sp.config.enforce_limits = True`, rendering clamps it
+to the preset's allowed range before measuring text and laying out the figure.
 
 ## Submission checklist
 
@@ -236,8 +236,8 @@ layout are yours, so create the figure at its final size; see
 
 ## Your own journal or lab style
 
-A preset is a small TOML file. Copy the closest bundled one, adjust widths and
-limits, and register it:
+A preset is a small TOML file. Extend a bundled preset with `extends = "nature"`, add your local overrides,
+and register the file:
 
 ```text
 sp.presets.register("my_journal.toml")

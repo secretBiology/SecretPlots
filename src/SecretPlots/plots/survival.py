@@ -824,6 +824,9 @@ class SurvivalPlot(Plot):
         if self._median is not None:
             self._draw_medians(ax, style, curves, colors)
         if self._table is not None:
+            if "x" in self._axis_ticks and self._table["times"] is None:
+                self._place_ticks(ax, "x")
+                ticks = list(ax.get_xticks())
             self._draw_table(ax, style, colors, ticks, left, right)
         self._draw_notes(ax, style)
         if grouped:

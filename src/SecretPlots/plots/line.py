@@ -3,7 +3,7 @@ replicates (or your own errors), markers, dashes, per-unit lines and end labels.
 
 import difflib
 import math
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Literal, Self
 
@@ -15,6 +15,7 @@ from matplotlib.markers import MarkerStyle
 
 from SecretPlots.core.colors import combined_alpha
 from SecretPlots.core.data import source_frame
+from SecretPlots.core.groups import group_styles
 from SecretPlots.core.missing import MissingPolicy
 from SecretPlots.core.resolve import Style
 from SecretPlots.core.stats import t_quantile
@@ -186,6 +187,8 @@ class LinePlot(SeriesPlot):
         self._band_edges = False
         self._capsize: float | None = None
         self._dodge = 0.0
+        self._group_markers: dict[Any, str] = {}
+        self._group_dashes: dict[Any, str] = {}
         self._markers: str | None = None
         self._marker_size: float | None = None
         self._marker_filled = True
@@ -306,15 +309,25 @@ class LinePlot(SeriesPlot):
     def _keys(self) -> list[str]:
         return [k for k in ("hue", "style") if k in self._data.frame]
 
-    def encode_groups(self, *, markers: bool = True) -> Self:
+    def encode_groups(
+        self,
+        styles: Mapping[Any, Mapping[str, str]] | None = None,
+        *,
+        markers: bool = True,
+    ) -> Self:
         """Identify hue groups with color and dash patterns (and markers).
 
         Args:
+            styles: Optional hue name to color, marker and linestyle mappings.
+                Extra groups may be included for use across filtered datasets.
             markers: Also use a different marker shape for each group.
                 Replaces any existing style mapping with the hue mapping.
         """
         if not self._grouped:
             raise DataShapeError("encode_groups() needs hue= groups")
+        colors, shapes, dashes = group_styles(styles)
+        self._color_map.update(colors)
+        self._group_markers, self._group_dashes = shapes, dashes
         frame = self._data.frame.copy()
         frame["style"] = frame["hue"]
         names = {**self._data.names, "style": self._data.names.get("hue")}
@@ -460,7 +473,7 @@ class LinePlot(SeriesPlot):
     # --------------------------------------------------------------- drawing
     def _line_styles(self, theme: Any) -> tuple[dict[Any, Any], dict[Any, str]]:
         values = self._data.style_order or []
-        if len(values) > len(_DASHES):
+        if any(v not in self._group_dashes for v in values[len(_DASHES) :]):
             raise DataShapeError(
                 f"style= has {len(values)} values, but there are only "
                 f"{len(_DASHES)} dash patterns; use hue= for more groups"
@@ -469,7 +482,7 @@ class LinePlot(SeriesPlot):
         first = self._markers or theme.marker or "o"
         cycle = [first, *(m for m in _MARKERS if m != first)]
         shapes = dict(zip(values, cycle, strict=False))
-        return dashes, shapes
+        return dashes | self._group_dashes, shapes | self._group_markers
 
     def _marker_kwargs(
         self, theme: Any, color: str, shape: str | None
@@ -527,7 +540,9 @@ class LinePlot(SeriesPlot):
         for group in groups:
             color = colors[group]
             if "units" in frame:
-                self._draw_units(ax, style, self._rows(group, frame), color, dashes)
+                self._draw_units(
+                    ax, style, self._rows(group, frame), color, dashes, shapes
+                )
             for value in self._data.style_order or [None]:
                 mask = np.ones(len(table), bool)
                 if group is not None:
@@ -584,6 +599,7 @@ class LinePlot(SeriesPlot):
         rows: pd.DataFrame,
         color: str,
         dashes: dict[Any, Any],
+        shapes: dict[Any, str],
     ) -> None:
         theme = style.theme
         alone = self._estimator is None
@@ -600,6 +616,11 @@ class LinePlot(SeriesPlot):
                 ls=dashes.get(value, "-"),
                 solid_joinstyle="round",
                 zorder=2.5 if alone else 1.8,
+                **(
+                    self._marker_kwargs(theme, color, shapes.get(value))
+                    if alone
+                    else {}
+                ),
             )
 
     def _draw_fill(

@@ -7,6 +7,7 @@
 
 from SecretPlots import fonts, presets
 from SecretPlots._config import config
+from SecretPlots._panels import PanelFigure, panels
 from SecretPlots._version import __version__
 from SecretPlots.core.colors import colormaps
 from SecretPlots.core.missing import DropPolicy, MissingPolicy
@@ -66,6 +67,7 @@ __all__ = [
     "LinePlot",
     "MissingPolicy",
     "PaletteExtendedWarning",
+    "PanelFigure",
     "Plot",
     "PolicyWarning",
     "PresetError",
@@ -96,6 +98,7 @@ __all__ = [
     "histogram",
     "line",
     "list_themes",
+    "panels",
     "plot",
     "presets",
     "raincloud",

@@ -78,10 +78,15 @@ class Preset:
     disclaimer: str | None = None
     theme: Theme = field(default_factory=Theme)
     chrome: Chrome = field(default_factory=Chrome)
+    parent: "Preset | None" = None
     plots: Mapping[str, Theme] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "plots", MappingProxyType(dict(self.plots)))
+
+    def lineage(self) -> tuple["Preset", ...]:
+        """Presets in resolution order, from this preset to its oldest parent."""
+        return (self, *self.parent.lineage()) if self.parent else (self,)
 
     def plot_theme(self, kind: str) -> Theme:
         """Per-plot-type overrides (empty theme if the preset has none)."""
