@@ -6,13 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-25
+
+### Added
 - Line and scatter plots accept named group styles through `.encode_groups(styles)`.
 - `.ticks(axis, positions)` and `.ticks(axis, every=...)` set major numeric ticks.
 - Custom TOML presets can extend a registered preset with `extends`.
 - `sp.panels(left, right, ...)` exports two labeled panels at a preset width.
-- Explicit label and chrome font sizes now follow preset warnings and limits.
 
 ### Changed
+- Explicit label and chrome font sizes now follow preset warnings and limits.
 - Histograms count only the values inside the bins. With a narrower
   `binrange=` or explicit edges, values outside are left out with a
   `PolicyWarning`; probabilities sum to 1, density has area 1 and `n` is the
