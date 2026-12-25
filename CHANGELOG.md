@@ -6,6 +6,54 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-25
+
+### Added
+- Line and scatter plots accept named group styles through `.encode_groups(styles)`.
+- `.ticks(axis, positions)` and `.ticks(axis, every=...)` set major numeric ticks.
+- Custom TOML presets can extend a registered preset with `extends`.
+- `sp.panels(left, right, ...)` exports two labeled panels at a preset width.
+
+### Changed
+- Explicit label and chrome font sizes now follow preset warnings and limits.
+- Histograms count only the values inside the bins. With a narrower
+  `binrange=` or explicit edges, values outside are left out with a
+  `PolicyWarning`; probabilities sum to 1, density has area 1 and `n` is the
+  number of values shown. Before, they were dropped silently but still counted.
+- A bin rule (`bins="auto"`, `"fd"`, ...) on whole-number data no longer picks
+  bins narrower than 1, which left empty bins between the values.
+- Dates and durations where numbers are needed (scatter `x`/`y`/`size`, bar
+  and line values) raise a `DataShapeError` instead of being plotted as
+  nanoseconds since 1970. Dates on a line or area x axis work as before.
+- In `sp.fill_between`, a number given as `y2` is always a baseline, also when
+  a column has that integer label; pass the column's values for a band.
+- On unlabelled heatmap rows or columns (an array, a default index),
+  `.refline(n)` is the edge after the first `n` cells, as documented, instead
+  of the centre of cell `n`.
+
+### Fixed
+- Setting one text scale (`.theme(title_scale=...)`, `note_scale`, ...) on a
+  preset with font limits no longer switches the limits off for every other
+  text size. Only the size you set is exempt.
+- `sp.area` on a DataFrame with integer column labels filled down to column
+  `0` instead of the baseline 0.
+- Decision curves gave different net benefit for thresholds with float noise
+  (`np.arange(0.05, 0.5, 0.01)`) when a predicted risk equalled a threshold.
+- Forest plots: a weight on a `.summary()` row shrank every study's marker.
+- Heatmaps: `.mask("upper")`/`.mask("lower")` after `.cluster()` or
+  `.groups()` hid scattered cells instead of the displayed triangle.
+- Scatter LOWESS fits flattened to a local mean when x had a small magnitude.
+- Grouped bars: `.highlight(category)` turned every legend entry grey unless
+  the category was the first one.
+- Stacked areas: end-label values of layers below the baseline lost their sign.
+- Survival: the "no events" hazard-ratio error could name the wrong group.
+- `.grouplabels()` and `.ticklabels({...})` dropped earlier `.colors({...})`,
+  `.highlight()` and `.encode_groups(styles)` settings for the renamed names.
+- `LinePlot.encode_groups()` reset earlier `.markers(...)` settings.
+- Docstrings: a list passed to `.ticklabels()` follows the order drawn
+  (`order=` when given), and forest `.markers(size=)` describes the weighted
+  marker size correctly.
+
 ## [3.1.0] - 2026-11-20
 
 ### Added

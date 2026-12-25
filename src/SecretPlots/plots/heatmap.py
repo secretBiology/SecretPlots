@@ -245,7 +245,8 @@ class _Beside:
     def __call__(self, child: _AxesBase, renderer: RendererBase | None) -> Bbox:
         fig = _root_figure(self.parent)
         assert fig is not None
-        width, height = fig.get_size_inches()
+        owner = self.parent.figure
+        width, height = owner.bbox.width / fig.dpi, owner.bbox.height / fig.dpi
         box = self.parent.get_position(original=False)
         if self.side == "left":
             x1 = box.x0 - self.offset / width
@@ -273,7 +274,7 @@ class _ColorbarLocator:
         renderer = renderer or _renderer(fig)
         dpi = fig.dpi
         box = self.parent.get_window_extent(renderer)
-        width, height = fig.bbox.width, fig.bbox.height
+        to_local = self.parent.figure.transSubfigure.inverted()
         if self.side == "right":
             labels = self.parent.yaxis.get_tightbbox(renderer)
             edges = [box.x1, labels.x1 if labels else box.x1]
@@ -290,20 +291,14 @@ class _ColorbarLocator:
             length = min(box.height, max(_COLORBAR_MIN_LENGTH * dpi, box.height / 2))
             y1 = box.y1
             return Bbox.from_extents(
-                x0 / width,
-                (y1 - length) / height,
-                (x0 + _COLORBAR_WIDTH * dpi) / width,
-                y1 / height,
-            )
+                x0, y1 - length, x0 + _COLORBAR_WIDTH * dpi, y1
+            ).transformed(to_local)
         labels = self.parent.xaxis.get_tightbbox(renderer)
         y1 = min(box.y0, labels.y0 if labels else box.y0) - self.pad * dpi
         length = min(box.width, max(_COLORBAR_MIN_LENGTH * dpi, box.width / 2))
         return Bbox.from_extents(
-            box.x0 / width,
-            (y1 - _COLORBAR_WIDTH * dpi) / height,
-            (box.x0 + length) / width,
-            y1 / height,
-        )
+            box.x0, y1 - _COLORBAR_WIDTH * dpi, box.x0 + length, y1
+        ).transformed(to_local)
 
 
 class _BelowColorbar(BboxBase):
@@ -326,7 +321,9 @@ class _BelowColorbar(BboxBase):
     def get_points(self) -> np.ndarray:
         fig = _root_figure(self.parent)
         assert fig is not None
-        box = self.locator(self.parent, None).transformed(fig.transFigure)
+        box = self.locator(self.parent, None).transformed(
+            self.parent.figure.transSubfigure
+        )
         if self.under:  # colorbar on the right: legend under it
             y = box.y0 - 4 * _PAD * fig.dpi
         else:  # no colorbar there: legend at the top, right of the row labels
@@ -876,14 +873,21 @@ class HeatmapPlot(Plot):
 
     def _cell_mask(self) -> np.ndarray:
         """Hidden cells, in data order."""
-        shape = self._matrix.values.shape
+        values = self._matrix.values
         if self._mask is None:
-            return np.zeros(shape, bool)
+            return np.zeros(values.shape, bool)
         if isinstance(self._mask, str):
+            # The triangle is the one the reader sees, so it is built in the
+            # displayed order (after clustering or grouping) and mapped back.
+            layout = self._layouts()
+            rows = values.index.get_indexer(pd.Index(layout["row"].order))
+            cols = values.columns.get_indexer(pd.Index(layout["col"].order))
             k = 0 if self._mask_diagonal else 1
-            upper = np.triu(np.ones(shape, bool), k)
-            lower = np.tril(np.ones(shape, bool), -k)
-            return upper if self._mask == "upper" else lower
+            shown = np.ones(values.shape, bool)
+            shown = np.triu(shown, k) if self._mask == "upper" else np.tril(shown, -k)
+            hidden = np.zeros(values.shape, bool)
+            hidden[np.ix_(rows, cols)] = shown
+            return hidden
         return self._mask
 
     def source_data(self) -> pd.DataFrame:
@@ -1165,7 +1169,13 @@ class HeatmapPlot(Plot):
         in the middle of a group gap if there is one."""
         order, starts = self._cell_starts[axis]
         names = self._refline_categories(axis) or {}
-        if value in names or not _is_number(value):
+        labels = (
+            self._matrix.values.index if axis == "y" else self._matrix.values.columns
+        )
+        # Unlabelled rows/columns (an array, a default index) are numbered
+        # 0..n-1; those numbers are not names, so they count edges.
+        unnamed = isinstance(labels, pd.RangeIndex) and labels.start == 0
+        if not _is_number(value) or (value in names and not unnamed):
             return super()._refline_position(ax, axis, value)
         n = len(order)
         if float(value) != int(value) or not 0 <= value <= n:
@@ -1431,7 +1441,7 @@ class HeatmapPlot(Plot):
         if fmt:
             template = fmt if "{" in fmt else "{:" + fmt + "}"
             formatter = lambda value, _: template.format(value)  # noqa: E731
-        bar: Colorbar = fig.colorbar(
+        bar: Colorbar = ax.figure.colorbar(
             mesh,
             cax=cax,
             orientation="vertical" if position == "right" else "horizontal",

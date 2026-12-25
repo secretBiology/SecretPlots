@@ -289,3 +289,30 @@ sp.use(preset="my-journal")
 The [contributing guide](https://github.com/secretBiology/SecretPlots/blob/master/CONTRIBUTING.md)
 explains how to add a preset to SecretPlots itself. Journal presets must cite
 the publisher's official guidelines.
+
+### Extend a registered preset
+
+Save the following as `lab-paper.toml` to use Nature's column widths,
+font limits and panel lettering with a lab palette.
+
+```toml
+name = "lab-paper"
+extends = "nature"
+
+[theme]
+palette = ["#2166AC", "#B35806"]
+
+[plots.line]
+line_width = 1.1
+```
+
+Register the file with `sp.presets.register("lab-paper.toml")`, then use
+`.preset("lab-paper")` or `sp.use(preset="lab-paper")`. Register a custom
+parent before its child. Loading captures the parent as it exists then.
+Target and chrome fields inherit individually, including named widths.
+Within each style section the child wins, and plot-specific sections still
+take precedence over general themes. The child's description and official
+status describe the child itself.
+
+`plot.explain("line_width")` names the section that supplied the value.
+`plot.style_report()` also lists the chain of parent presets.

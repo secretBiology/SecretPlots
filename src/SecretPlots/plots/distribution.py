@@ -544,15 +544,17 @@ class DistributionPlot(Plot):
         """Name the categories and style their labels.
 
         Args:
-            labels: New names as a list in data order or a mapping
-                ``{old: new}``. The categories themselves are renamed, so later
-                ``.highlight()``, ``.colors({...})`` or ``.compare()`` use the
-                new names.
+            labels: New names as a list in the order drawn (data order, or
+                ``order=`` when given) or a mapping ``{old: new}``. The
+                categories themselves are renamed, so later ``.highlight()``,
+                ``.colors({...})`` or ``.compare()`` use the new names.
             rotation: Label angle in degrees; turns off automatic rotation.
             italic: Italic labels, e.g. for gene names.
         """
         if labels is not None:
-            self._data = self._data.rename("x", labels)
+            mapping = self._data.rename_map("x", labels)
+            self._data = self._data.rename("x", mapping)
+            self._renamed(mapping)
         self._tick_rotation = rotation
         self._tick_italic = italic
         return self._changed()
@@ -564,7 +566,9 @@ class DistributionPlot(Plot):
             labels: New names as a list in group order or a mapping
                 ``{old: new}``.
         """
-        self._data = self._data.rename("hue", labels)
+        mapping = self._data.rename_map("hue", labels)
+        self._data = self._data.rename("hue", mapping)
+        self._renamed(mapping)
         return self._changed()
 
     # ------------------------------------------------------------------ data

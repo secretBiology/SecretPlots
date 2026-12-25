@@ -231,7 +231,7 @@ embedded, the format Nature's production team asks for.
 
 </div>
 
-[See all 16 examples with code :octicons-arrow-right-24:](gallery.md){ .md-button }
+[See all 17 examples with code :octicons-arrow-right-24:](gallery.md){ .md-button }
 
 ## Choose a plot
 

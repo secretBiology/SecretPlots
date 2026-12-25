@@ -65,6 +65,19 @@ percent units, use `scale=0.01`. For a datetime axis, use
 `.format_axis("x", "date", date_format="%b %Y")`. Numeric formatting rejects
 categorical/date axes rather than replacing their labels with numeric positions.
 
+### Choose major tick positions
+
+```python
+weeks = sp.line(x=[0, 4, 8, 12], y=[12, 18, 20, 22])
+weeks.ticks("x", [0, 4, 8, 12]).ticks("y", every=5)
+weeks.copy().ticks("x")  # restore the default placement on this copy
+```
+
+Positions use data coordinates and preserve axis limits. Regular intervals
+start at zero on a linear numeric axis. Use explicit positive positions on
+log axes. Combine with `.format_axis()` to control the displayed text.
+For a horizontal bar chart the numeric axis is `"x"`.
+
 ## Groups that remain distinguishable in grayscale
 
 ```python
@@ -80,6 +93,10 @@ Lines get distinct dash patterns and marker shapes; scatter plots get distinct
 marker shapes. This replaces an existing `style=` mapping with the hue mapping.
 Use `.encode_groups(markers=False)` for lines if only dash patterns are wanted.
 The available styles are finite; an error reports when there are too many groups.
+
+To keep a particular group's color, marker and line style across filtered
+datasets, pass a mapping to `.encode_groups(styles)`. See the
+[worked line and scatter example](paired-figures.md).
 
 ## Narrow figures and text
 

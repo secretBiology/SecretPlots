@@ -2,8 +2,8 @@
 
 import math
 import types
-from collections.abc import Mapping
-from dataclasses import fields
+from collections.abc import Callable, Mapping
+from dataclasses import fields, replace
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from SecretPlots.core.units import DEFAULT_PX_PER_INCH, to_inches
@@ -14,6 +14,7 @@ from SecretPlots.theme import Theme
 _TOP_LEVEL = {
     "name",
     "kind",
+    "extends",
     "description",
     "official",
     "source_url",
@@ -70,6 +71,8 @@ def _coerce(value: Any, tp: Any, where: str) -> Any:
 def _build(
     cls: type, data: Mapping[str, Any], where: str, skip: set[str]
 ) -> dict[str, Any]:
+    if not isinstance(data, Mapping):
+        raise PresetError(f"{where}: expected a table")
     hints = get_type_hints(cls)
     known = {f.name for f in fields(cls)}
     unknown = set(data) - known
@@ -121,6 +124,8 @@ def _check(key: str, value: Any, where: str) -> Any:
 
 
 def theme_from_mapping(data: Mapping[str, Any], *, name: str, where: str) -> Theme:
+    if not isinstance(data, Mapping):
+        raise PresetError(f"{where}: expected a table")
     data = {key: _alias(key, value) for key, value in data.items()}
     kwargs = _build(Theme, data, where, skip=set())
     for key, value in kwargs.items():
@@ -138,11 +143,17 @@ def coerce_theme_field(key: str, value: Any) -> Any:
     return _check(key, value, where)
 
 
-def _target_from_mapping(data: Mapping[str, Any], where: str) -> Target:
+def _target_from_mapping(
+    data: Mapping[str, Any], where: str, parent: Target | None = None
+) -> Target:
+    if not isinstance(data, Mapping):
+        raise PresetError(f"{where}: expected a table")
     kwargs = _build(Target, data, where, skip={"widths", "max_height"})
-    ppi = kwargs.get("px_per_inch", DEFAULT_PX_PER_INCH)
-    raw_widths = data.get("widths")
-    if not isinstance(raw_widths, Mapping) or not raw_widths:
+    ppi = kwargs.get(
+        "px_per_inch", parent.px_per_inch if parent else DEFAULT_PX_PER_INCH
+    )
+    raw_widths = data.get("widths", {})
+    if not isinstance(raw_widths, Mapping) or (not raw_widths and parent is None):
         raise PresetError(
             f"{where}.widths: expected a table like {{ single = '89mm' }}"
         )
@@ -154,22 +165,42 @@ def _target_from_mapping(data: Mapping[str, Any], where: str) -> Target:
             kwargs["max_height"] = to_inches(data["max_height"], px_per_inch=ppi)
     except (TypeError, ValueError) as exc:
         raise PresetError(f"{where}: {exc}") from None
+    if parent:
+        kwargs["widths"] = dict(parent.widths) | kwargs["widths"]
+        return replace(parent, **kwargs)
     kwargs.setdefault("default_width", next(iter(raw_widths)))
     return Target(**kwargs)
 
 
-def preset_from_mapping(data: Mapping[str, Any], *, source: str) -> Preset:
+def preset_from_mapping(
+    data: Mapping[str, Any],
+    *,
+    source: str,
+    lookup: Callable[[str], Preset] | None = None,
+) -> Preset:
     """Validate and convert a parsed TOML document into a :class:`Preset`."""
     unknown = set(data) - _TOP_LEVEL
     if unknown:
         raise PresetError(f"{source}: unknown key(s) {sorted(unknown)}")
-    for required in ("name", "kind", "target"):
+    parent = None
+    if "extends" in data:
+        base = _coerce(data["extends"], str, f"{source}.extends")
+        if base == data.get("name"):
+            raise PresetError(f"{source}: a preset cannot extend itself")
+        if lookup is None:
+            raise PresetError(f"{source}: no registry available for parent {base!r}")
+        parent = lookup(base)
+        if any(p.name == data.get("name") for p in parent.lineage()):
+            raise PresetError(f"{source}: cycle in preset inheritance")
+    for required in ("name",) if parent else ("name", "kind", "target"):
         if required not in data:
             raise PresetError(f"{source}: missing required key {required!r}")
 
     name = _coerce(data["name"], str, f"{source}.name")
     kind = _coerce(
-        data["kind"], Literal["journal", "news", "generic"], f"{source}.kind"
+        data.get("kind", parent.kind if parent else None),
+        Literal["journal", "news", "generic"],
+        f"{source}.kind",
     )
     meta = {
         k: _coerce(data[k], bool if k == "official" else str, f"{source}.{k}")
@@ -186,12 +217,18 @@ def preset_from_mapping(data: Mapping[str, Any], *, source: str) -> Preset:
     return Preset(
         name=name,
         kind=kind,
-        target=_target_from_mapping(data["target"], f"{source}.target"),
+        parent=parent,
+        target=_target_from_mapping(
+            data.get("target", {}),
+            f"{source}.target",
+            parent.target if parent else None,
+        ),
         theme=theme_from_mapping(
             data.get("theme", {}), name=name, where=f"{source}.theme"
         ),
-        chrome=Chrome(
-            **_build(Chrome, data.get("chrome", {}), f"{source}.chrome", set())
+        chrome=replace(
+            parent.chrome if parent else Chrome(),
+            **_build(Chrome, data.get("chrome", {}), f"{source}.chrome", set()),
         ),
         plots={
             kind_: theme_from_mapping(

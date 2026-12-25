@@ -10,13 +10,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from matplotlib import cbook
-from matplotlib.figure import Figure
+from matplotlib.figure import Figure, SubFigure
+from matplotlib.font_manager import FontProperties
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from matplotlib.text import Text
 
-from SecretPlots.core.resolve import Style
+from SecretPlots.core.resolve import Style, checked_size
 from SecretPlots.core.units import PT_PER_INCH
 from SecretPlots.errors import DataShapeError
 
@@ -87,12 +88,29 @@ def text_props(props: Mapping[str, Any] | None, name: str) -> dict[str, Any]:
     return normalized
 
 
+def checked_text(style: Style, name: str, props: Mapping[str, Any]) -> dict[str, Any]:
+    """Resolve explicit text sizes in the active rc context, before layout."""
+    result = dict(props)
+    if "fontsize" in props:
+        size = FontProperties(size=props["fontsize"]).get_size_in_points()
+    elif "fontproperties" in props:
+        size = (
+            Text(fontproperties=props["fontproperties"])
+            .get_fontproperties()
+            .get_size_in_points()
+        )
+    else:
+        return result
+    result["fontsize"] = checked_size(style, name, size, "font")
+    return result
+
+
 def _height(text: str, size_pt: float) -> float:
     return (text.count("\n") + 1) * size_pt * _LINE_HEIGHT / PT_PER_INCH
 
 
 def _wrap(
-    fig: Figure, content: str, props: Mapping[str, Any], available: float
+    fig: Figure | SubFigure, content: str, props: Mapping[str, Any], available: float
 ) -> tuple[str, float]:
     """Wrap using rendered glyph widths, including long unbroken words."""
     probe = fig.text(0, 0, "", **props)
@@ -129,10 +147,13 @@ def _wrap(
         probe.remove()
 
 
-def apply_chrome(fig: Figure, style: Style, text: ChromeText) -> None:
+def apply_chrome(
+    fig: Figure | SubFigure, style: Style, text: ChromeText
+) -> tuple[float, float]:
+    """Draw figure text and return the top and bottom margins in inches."""
     if not text:
-        return
-    width, height = fig.get_size_inches()
+        return 0.0, 0.0
+    width, height = fig.bbox.width / fig.dpi, fig.bbox.height / fig.dpi
     theme, sizes, chrome = style.theme, style.sizes, style.chrome
     pad = chrome.padding
     left = chrome.title_align == "left"
@@ -144,7 +165,9 @@ def apply_chrome(fig: Figure, style: Style, text: ChromeText) -> None:
         raise DataShapeError("Figure is too narrow for its text; use .size(width=...)")
 
     def props(key: str, **defaults: Any) -> dict[str, Any]:
-        return defaults | dict(text.styles.get(key, {}))
+        return defaults | checked_text(
+            style, f"chrome {key} size", text.styles.get(key, {})
+        )
 
     header_items = [
         (*_wrap(fig, content, p, available), p)
@@ -214,7 +237,7 @@ def apply_chrome(fig: Figure, style: Style, text: ChromeText) -> None:
                 ((pad if left else (width - bar_w) / 2) / width, (y - bar_h) / height),
                 bar_w / width,
                 bar_h / height,
-                transform=fig.transFigure,
+                transform=fig.transSubfigure,
                 facecolor=chrome.accent_bar,
                 edgecolor="none",
             )
@@ -239,7 +262,7 @@ def apply_chrome(fig: Figure, style: Style, text: ChromeText) -> None:
             Line2D(
                 [pad / width, 1 - pad / width],
                 [rule_y, rule_y],
-                transform=fig.transFigure,
+                transform=fig.transSubfigure,
                 color=theme.text_color,
                 linewidth=theme.axis_line_width or 0.8,
             )
@@ -247,5 +270,6 @@ def apply_chrome(fig: Figure, style: Style, text: ChromeText) -> None:
 
     plot_fraction = max(_MIN_PLOT_FRACTION, 1 - (header + footer) / height)
     engine = fig.get_layout_engine()
-    if isinstance(engine, ConstrainedLayoutEngine):
+    if isinstance(fig, Figure) and isinstance(engine, ConstrainedLayoutEngine):
         engine.set(rect=(0, footer / height, 1, plot_fraction))
+    return header, footer

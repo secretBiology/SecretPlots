@@ -282,7 +282,10 @@ class FillBetweenPlot(SeriesPlot):
                             x[i],
                             (lower[i] + upper[i]) / 2,
                             colors[group],
-                            upper[i] - lower[i],
+                            # Layers below the baseline are negative values.
+                            (lower[i] - upper[i])
+                            if lower[i] < base
+                            else (upper[i] - lower[i]),
                         )
                     )
         elif self._split is not None:
@@ -451,7 +454,8 @@ def fill_between(
         y1: Column name (or sequence) of the top (or first) edge.
         y2: The other edge: a number (baseline, default 0), a column name or a
             sequence. With a column, the plot is a band (e.g. a range or an
-            interval you computed).
+            interval you computed). A number is always a baseline; for a
+            column with an integer label pass its values (``y2=df[2]``).
         hue: Column with groups: one area per group.
         stack: Stack the groups' areas on top of each other; ``"percent"``
             scales each x to 100 %.

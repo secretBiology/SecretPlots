@@ -95,7 +95,7 @@ sp.histogram(data=None, x=None, hue=None, *,
 | `hue` | `None` | Column with the groups (or one group per value when `data` is left out). |
 | `bins` | `"auto"` | Number of bins, explicit edges, or a rule: `"auto"`, `"fd"`, `"sturges"`, `"scott"`, `"rice"`, `"sqrt"`, `"doane"`. See [Bins](#bins). |
 | `binwidth` | `None` | Bin width in data units; overrides `bins`. On a log axis a ratio > 1 (e.g. `2` for doubling bins). |
-| `binrange` | `None` | `(low, high)` range covered by the bins. |
+| `binrange` | `None` | `(low, high)` range covered by the bins. Values outside are left out, with a warning. |
 | `discrete` | `False` | One bin per integer, centred on it (counts, scores). |
 | `stat` | `"count"` | Bar height: `"count"`, `"probability"` (alias `"proportion"`, `"fraction"`), `"percent"`, `"density"` or `"frequency"`. |
 | `common_norm` | `False` | Normalize all groups together, so group sizes show. Ignored for `stat="count"`. |
@@ -222,6 +222,8 @@ use the library's default colours.
 A histogram's shape depends on the bin width, so try a few and state the one
 you use in the figure legend. The default `bins="auto"` takes whichever of
 the Sturges and Freedman–Diaconis rules gives narrower bins (as numpy does).
+For whole numbers (counts, scores) a rule never picks bins narrower than 1,
+which would leave empty bins between the values.
 
 === "binwidth=5 (too narrow)"
 
@@ -281,6 +283,11 @@ sp.histogram(stroop, x="rt", bins="fd")                       # a rule: fd, stur
 ```python
 sp.histogram(stroop, x="rt", bins=[200, 400, 500, 600, 800, 1400], stat="density")  # edges
 ```
+
+Values outside `binrange` or outside explicit edges are left out, and a
+`PolicyWarning` says how many. The histogram then describes the values shown:
+probabilities still sum to 1, density has area 1, and `.show_n()`, `.kde()`
+and `.source_data()` count only those values.
 
 `plot.bin_edges` returns the edges actually used, for the figure legend:
 
@@ -588,6 +595,7 @@ See the [option discovery guide](../options.md) for searching these tables.
 | `SmallSampleWarning: Fewer than 30 values` | Add `.rug()` (or use a dot plot) so readers see the individual values. |
 | `Unknown stat='frequncy'. Did you mean 'frequency'?` | `stat` is one of count, probability, percent, density, frequency. |
 | `Unknown bins='freedman'` | Use a number, edges, or a rule name such as `"fd"`. |
+| `PolicyWarning: 12 of 400 values lie outside the bins` | `binrange` or your edges don't cover all the data; those values are not shown or counted. Widen the range to include them. |
 | `A log axis needs positive values` | Drop values ≤ 0 before `.log("x")`. |
 | `Density curves on a log axis are not supported` | Plot `np.log10` values on a linear axis to use `.kde()`. |
 | `On a log axis binwidth is a ratio and must exceed 1` | Use e.g. `binwidth=2` for doubling bins. |

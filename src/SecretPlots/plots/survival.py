@@ -15,6 +15,7 @@ spacing when the figure is resized.
 """
 
 import math
+import re
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import combinations, pairwise
@@ -500,10 +501,14 @@ class SurvivalPlot(Plot):
                 level=self._ci_options["level"],
             )
         except DataShapeError as error:
-            # Name the group instead of its code.
-            message = str(error)
-            for i, name in enumerate(self._hues):
-                message = message.replace(f"group {i}:", f"group {name!r}:")
+            # Name the group instead of its code, in one pass: a name may
+            # itself look like another group's code.
+            names = [str(name) for name in self._hues]
+            message = re.sub(
+                r"group (\d+):",
+                lambda match: f"group {names[int(match.group(1))]!r}:",
+                str(error),
+            )
             raise DataShapeError(message) from None
 
     def _note_lines(self) -> list[str]:
@@ -824,6 +829,9 @@ class SurvivalPlot(Plot):
         if self._median is not None:
             self._draw_medians(ax, style, curves, colors)
         if self._table is not None:
+            if "x" in self._axis_ticks and self._table["times"] is None:
+                self._place_ticks(ax, "x")
+                ticks = list(ax.get_xticks())
             self._draw_table(ax, style, colors, ticks, left, right)
         self._draw_notes(ax, style)
         if grouped:
