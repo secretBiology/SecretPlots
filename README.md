@@ -221,11 +221,16 @@ sp.violin(behaviour, x="genotype", y="score", hue="sex", split=True, inner="quar
 <td width="50%"><img src="https://raw.githubusercontent.com/secretBiology/SecretPlots/master/docs/assets/figures/gallery-forest.png" alt="Subgroup forest plot with an events table and interaction p-values"></td>
 <td width="50%"><img src="https://raw.githubusercontent.com/secretBiology/SecretPlots/master/docs/assets/figures/gallery-survival.png" alt="Kaplan-Meier curves with a number-at-risk table and log-rank p-value"></td>
 </tr>
+<tr>
+<td width="50%"><img src="https://raw.githubusercontent.com/secretBiology/SecretPlots/master/docs/assets/figures/gallery-decision.png" alt="Decision curves for two risk models with bootstrap bands and treat-all and treat-none references"></td>
+<td width="50%"></td>
+</tr>
 </table>
 
 ```python
 sp.forest(trial, label="subgroup", estimate="hr", lower="lower", upper="upper", group="variable").summary("All patients").table(left={"Drug": "drug"})
 sp.survival(patients, time="months", event="died", hue="arm").risk_table().median().pvalue().hazard_ratio()
+sp.decision_curve(cohort, outcome="cancer", models=["Clinical + marker", "Clinical only"]).ci()
 ```
 
 ## One figure, any journal
@@ -270,6 +275,7 @@ shows how to keep the same group colors and markers after filtering one panel.
 | `sp.heatmap` | Colormaps, z-scoring, clustering, groups, annotation tracks, masks |
 | `sp.forest` | Subgroup and meta-analysis forest plots with tables, sections, summary diamonds, weights and side-by-side panels |
 | `sp.survival` | Kaplan-Meier, cumulative incidence and cumulative hazard; risk tables, censor ticks, medians, log-rank tests and hazard ratios |
+| `sp.decision_curve`, `sp.dca` | Decision curve analysis of risk models: net benefit or interventions avoided, treat-all and treat-none references, bootstrap bands |
 | `sp.box` | Points, means, sample sizes, significance brackets |
 | `sp.violin`, `sp.raincloud` | Split violins, inner box/quartiles, half-violin rainclouds |
 

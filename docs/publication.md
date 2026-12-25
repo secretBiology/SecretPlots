@@ -160,6 +160,11 @@ nature allows 5 pt to 7 pt); kept because you set it. Set
 SecretPlots.config.enforce_limits = True to apply the limits instead.
 ```
 
+Only what you set is exempt. `.theme(title_scale=1.6)` makes the title 1.6
+times the body text and may take it past the limit, while tick labels, axis
+labels and notes still follow the journal's range. Setting `font_size` (or
+`.size(scale_text=True)`) is a choice about all text, so it exempts all of it.
+
 Set `sp.config.enforce_limits = True` to clamp explicit values too, or
 `sp.config.strict = True` to turn every warning into an error (useful in CI for
 a paper's figure scripts). When a style looks unexpected, ask where it came

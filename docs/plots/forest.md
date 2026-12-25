@@ -110,7 +110,7 @@ Every plot also has the shared steps (`.labels()`, `.legend()`, `.chrome()`,
 | `.groups(*, gap=0.5, headers=True, indent)` | Spacing, headers and indent of `group=` sections. |
 | `.stripes(show=True, *, by="row", color)` | Shade every other row, or every other `group=` section (`by="group"`), across table and forest. |
 | `.dividers(show=True, *, by="group", color, linewidth, linestyle="-")` | Rules between `group=` sections, or between rows (`by="row"`); see [Shading and dividers](#shading-and-dividers). |
-| `.markers(marker="s", *, size)` | Shape and size of the point estimates. |
+| `.markers(marker="s", *, size, min_size)` | Shape and size of the point estimates. With `weight=` the heaviest row is drawn at 1.5 × `size` and marker area is proportional to weight; `.summary()` rows are diamonds and their weight is ignored. |
 | `.xlim(low, high)` | Axis limits; ticks are chosen for the new range. Limits must be positive on a log axis. |
 | `.xticks(ticks)` | Exact tick positions, e.g. `[0.5, 1, 2, 4]`; the axis widens to show them all unless `.xlim()` is set. |
 | `.refline(*values, ...)` | Extra vertical lines, e.g. at the overall estimate; `label_position="start"`/`"center"`/`"end"`, `label_rotation=90` and `label_side="left"`/`"right"` move and turn the label. |

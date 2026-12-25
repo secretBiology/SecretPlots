@@ -12,6 +12,7 @@ exported with embedded fonts. Click a thumbnail to jump to the code.</p>
 [![](assets/figures/gallery-expression-heatmap.png)<span>Expression heatmap<small>z-score · groups · tracks · clustering</small></span>](#expression-heatmap)
 [![](assets/figures/gallery-forest.png)<span>Subgroup analysis<small>forest · table · interaction p-values</small></span>](#subgroup-analysis)
 [![](assets/figures/gallery-survival.png)<span>Overall survival<small>Kaplan-Meier · risk table · log-rank</small></span>](#overall-survival)
+[![](assets/figures/gallery-decision.png)<span>Decision curve<small>net benefit · bootstrap bands · references</small></span>](#decision-curve)
 [![](assets/figures/gallery-correlation.png)<span>Correlation matrix<small>masked triangle · values · diverging map</small></span>](#correlation-matrix)
 [![](assets/figures/gallery-raincloud.png)<span>Raincloud<small>density · box · raw data · stars</small></span>](#raincloud)
 [![](assets/figures/gallery-split-violin.png)<span>Split violins<small>genotype × sex · quartiles</small></span>](#split-violins)
@@ -284,6 +285,48 @@ written on the plot. Dotted guides mark the median survival of each arm.
     <!-- figure: gallery-survival.png -->
 
     Options used: [`.risk_table()`, `.median()`, `.pvalue()`, `.hazard_ratio()`](plots/survival.md).
+
+## Decision curve
+
+Does adding a biomarker to a clinical risk model change who should be
+biopsied? Each curve is the net benefit of biopsying patients whose predicted
+risk is at or above the threshold, against biopsying everyone (grey) and no
+one (black). Shaded bands are 95% bootstrap intervals.
+
+![Decision curves for a clinical model with and without a biomarker, with bootstrap bands and treat-all and treat-none reference lines.](assets/figures/gallery-decision.png){ .narrow }
+
+??? example "Show code"
+
+    ```python
+    import numpy as np
+    import pandas as pd
+    import SecretPlots as sp
+
+    sp.use(preset="nature")
+    rng = np.random.default_rng(11)
+
+    n = 900
+    age = rng.normal(size=n)
+    marker = rng.normal(size=n)
+    logit = -1.5 + 0.8 * age + 1.0 * marker
+    cohort = pd.DataFrame({
+        "cancer": rng.random(n) < 1 / (1 + np.exp(-logit)),
+        "Clinical + marker": 1 / (1 + np.exp(-logit)),
+        "Clinical only": 1 / (1 + np.exp(-(-1.35 + 0.8 * age))),
+    })
+
+    (
+        sp.decision_curve(cohort, outcome="cancer",
+                          models=["Clinical + marker", "Clinical only"],
+                          thresholds=np.arange(0.05, 0.41, 0.01))
+        .ci()
+        .colors({"Clinical + marker": "#0072B2", "Clinical only": "#D55E00"})
+        .format_axis("x", "percent")
+    )
+    ```
+    <!-- figure: gallery-decision.png -->
+
+    Options used: [`models=`, `thresholds=`, `.ci()`](plots/decision.md).
 
 ## Correlation matrix
 
@@ -638,6 +681,7 @@ Each plot type has a guide with every option illustrated:
 [bar](plots/bar.md) · [scatter](plots/scatter.md) · [line](plots/line.md) ·
 [area](plots/area.md) · [histogram](plots/histogram.md) ·
 [heatmap](plots/heatmap.md) · [forest](plots/forest.md) ·
-[survival](plots/survival.md) · [box](plots/box.md) ·
+[survival](plots/survival.md) ·
+[decision curves](plots/decision.md) · [box](plots/box.md) ·
 [violin & raincloud](plots/violin.md). To prepare a figure for a specific
 journal, read [journal-ready figures](publication.md).

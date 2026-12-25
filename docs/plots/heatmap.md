@@ -594,7 +594,8 @@ corr = patients.corr()
 Lower triangle only; colour limits fixed at ±1.*
 
 `"upper"` or `"lower"` hides that triangle (square matrices only);
-`diagonal=True` hides the diagonal too. On the full matrix,
+`diagonal=True` hides the diagonal too. The triangle is the one you see:
+after `.cluster()` or `.groups()` it follows the displayed order. On the full matrix,
 `.mask("upper", diagonal=True)` leaves an empty first row and last column;
 plotting `corr.iloc[1:, :-1]` with `.mask("upper")`, as above, shows the same
 cells without them. A boolean matrix (`True` = hide), as
@@ -666,6 +667,9 @@ rows, `axis="x"` for vertical lines.
 - A **number** `n` draws the line on the edge after the first `n` rows or
   columns (0 is the top or left edge). With `.groups()` the edge falls in the
   middle of the gap.
+- Rows or columns without labels (an array, or a default 0, 1, 2, … index)
+  have no names, so a number always counts edges there. Integer labels you
+  set yourself, such as years, are names.
 
 ```python
 (

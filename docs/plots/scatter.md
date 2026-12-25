@@ -280,7 +280,8 @@ Details:
   area, from the smallest to the largest value of the `size` column.
 - The legend title joins the column names, e.g. `sex / status`; replace it
   with `.legend(title=...)`. Rename groups with `.grouplabels()`; later
-  `.colors({...})` and `.highlight()` calls use the new names.
+  `.colors({...})` and `.highlight()` calls use the new names, and earlier
+  ones follow the rename.
 
 ## Fit lines
 
@@ -629,6 +630,7 @@ sp.theme_options()                  # every style field, e.g. marker_size
 |---|---|
 | `Column 'BMI' not found. Available: ...` | Check the column name (case-sensitive). |
 | `Values in 'sex' must be numeric` | `x`, `y` and `size` must be numbers; groups go in `hue=` or `style=`. |
+| `Values in 'visit' are dates or durations` | Scatter axes are numeric. Convert first (e.g. days since a start date), or use [`sp.line`](line.md), which takes dates on x. |
 | `x='bmi' / y='liver_fat' look like column names, but no data was given` | Pass the DataFrame first: `sp.scatter(df, x=..., y=...)`. |
 | `Pass x= and y= column names` | The DataFrame doesn't have exactly two numeric columns to use automatically. |
 | `A confidence band for ... needs at least 3 points` | Use `.fit(ci=None)` or add data. |

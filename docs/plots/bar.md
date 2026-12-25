@@ -640,8 +640,9 @@ cut-offs for progression (+20%) and partial response (−30%).*
 ## Category and group names
 
 `.ticklabels()` renames categories and styles their labels; `.grouplabels()`
-renames groups (the legend entries). Both take a list in data order or a
-partial mapping `{old: new}`:
+renames groups (the legend entries). Both take a list in the order drawn
+(data order, or `order=`/`hue_order=` when given) or a partial mapping
+`{old: new}`. Colors and highlights you set by name follow the rename:
 
 ```python
 (
@@ -843,6 +844,7 @@ value plus any adjustments made for the preset. See the
 | `Error bars on stacked bars are misleading` | Drop `error=` or use side-by-side groups. |
 | `Column 'genes' not found. Available: ...` | Check the column name. |
 | `Values in 'fold' must be numeric` | The `y` column has text in it. |
+| `Values in 'visit' are dates or durations` | Bar heights must be numbers; convert first, e.g. to days since a start date. |
 | `Cannot highlight [...]: not in the data` | Names are case-sensitive and follow `.ticklabels()` renames. |
 | `LabelsHiddenWarning` | Some value labels didn't fit their bars and were hidden. |
 | `PaletteExtendedWarning` | More groups than palette colors; extra shades were generated. |

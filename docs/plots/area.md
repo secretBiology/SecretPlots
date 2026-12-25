@@ -105,7 +105,7 @@ sp.area(data=None, x=None, y=None, hue=None, *,
 | `data` | Long DataFrame or dict of columns; a wide DataFrame (index or `x` column → x, one area per numeric column); a Series (index → x); a list/array of values. Can be left out when `x` and `y1` are sequences. |
 | `x` | Column name or sequence: numbers, dates or categories. |
 | `y1` (`y` in `area`) | The top (or first) edge. |
-| `y2` | `fill_between` only: the other edge, a number (baseline, default 0), a column name or a sequence. With a column the plot is a band. |
+| `y2` | `fill_between` only: the other edge, a number (baseline, default 0), a column name or a sequence. With a column the plot is a band. A number is always a baseline; for a column with an integer label pass its values (`y2=df[2]`). |
 | `baseline` | `area` only: the number the area fills down (or up) to, default 0. A column raises; use `fill_between` for bands. |
 | `hue` | Column with groups: one area per group. |
 | `stack` | `False` (default) overlaps the groups; `True` stacks them; `"percent"` scales every x to 100%. Needs a number as `y2`. |
