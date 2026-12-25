@@ -11,6 +11,7 @@ from matplotlib.backend_bases import RendererBase
 from matplotlib.colors import to_hex
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
+from matplotlib.patches import Patch
 from matplotlib.text import Text
 
 from SecretPlots.core.colors import readable_on, text_pair
@@ -164,17 +165,21 @@ class BarPlot(Plot):
         """Name the categories and style their labels.
 
         Args:
-            labels: New names as a list in data order
-                (``sp.bar([3, 5]).ticklabels(["a", "b"])``) or a mapping
-                ``{old: new}``. The categories themselves are renamed, so later
-                ``.highlight("a")`` or ``.colors({"a": ...})`` use new names.
+            labels: New names as a list in the order drawn before sorting
+                (``sp.bar([3, 5]).ticklabels(["a", "b"])``): data order, or
+                ``order=`` when given. Or a mapping ``{old: new}``. The
+                categories themselves are renamed, so later
+                ``.highlight("a")`` or ``.colors({"a": ...})`` use new names;
+                earlier ones follow the rename.
             rotation: Label angle in degrees; turns off automatic rotation.
             italic: Italic labels, e.g. for gene names.
             show: ``False`` hides the category labels, e.g. one bar per
                 patient in a waterfall plot.
         """
         if labels is not None:
-            self._data = self._data.rename("x", labels)
+            mapping = self._data.rename_map("x", labels)
+            self._data = self._data.rename("x", mapping)
+            self._renamed(mapping)
             self._data_changed()
         self._tick_rotation = rotation
         self._tick_italic = italic
@@ -185,10 +190,12 @@ class BarPlot(Plot):
         """Name the groups shown in the legend.
 
         Args:
-            labels: New names as a list in data order or a mapping
-                ``{old: new}``.
+            labels: New names as a list in legend order (data order, or
+                ``hue_order=`` when given) or a mapping ``{old: new}``.
         """
-        self._data = self._data.rename("hue", labels)
+        mapping = self._data.rename_map("hue", labels)
+        self._data = self._data.rename("hue", mapping)
+        self._renamed(mapping)
         return self._data_changed()
 
     # ------------------------------------------------------------------ data
@@ -305,7 +312,23 @@ class BarPlot(Plot):
         if self._value_fmt is not None:
             self._draw_values(ax, style, containers)
         if self._data.has_hue:
-            self._draw_legend(ax, style, n=len(groups), title=self._data.hue_name)
+            handles = None
+            marked = [c for c in cats if c in self._highlight]
+            if marked:
+                # A bar container's legend entry takes its first bar's color,
+                # which is the muted one unless that category is highlighted.
+                handles = [
+                    Patch(
+                        facecolor=color(group, marked[0]),
+                        edgecolor=theme.axes_background,
+                        linewidth=theme.bar_edge_width,
+                        label=str(group),
+                    )
+                    for group in groups
+                ]
+            self._draw_legend(
+                ax, style, n=len(groups), title=self._data.hue_name, handles=handles
+            )
 
     def _style_axes(
         self, ax: Axes, style: Style, cats: list[Any], positions: np.ndarray

@@ -693,6 +693,12 @@ class Plot(ABC):
         self._highlight = names
         return self._changed()
 
+    def _renamed(self, mapping: Mapping[Any, Any]) -> None:
+        """Carry ``.colors({name: ...})`` and ``.highlight(name)`` over to the
+        new names after categories or groups were renamed."""
+        self._color_map = {mapping.get(k, k): v for k, v in self._color_map.items()}
+        self._highlight = tuple(mapping.get(n, n) for n in self._highlight)
+
     def xlim(self, low: float | None = None, high: float | None = None) -> Self:
         """Limits of the x axis (as drawn).
 
@@ -1330,12 +1336,21 @@ class Plot(ABC):
         return position
 
     def _draw_legend(
-        self, ax: Axes, style: Style, *, n: int, title: str | None
+        self,
+        ax: Axes,
+        style: Style,
+        *,
+        n: int,
+        title: str | None,
+        handles: Sequence[Any] | None = None,
     ) -> None:
+        """Legend of the labelled artists, or of ``handles`` when the artists'
+        own colors would mislead."""
         position = self._legend_position(style, n)
         if position == "none":
             return
         kwargs: dict[str, Any] = {
+            **({} if handles is None else {"handles": list(handles)}),
             "title": _legend_title(title) if style.theme.legend_title else None,
             "frameon": style.theme.legend_frame,
             "handlelength": self._handle_length,

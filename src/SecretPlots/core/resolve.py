@@ -142,6 +142,13 @@ class Style:
         return rc
 
 
+def _body_sizes(theme: Theme, base: float) -> dict[str, float]:
+    return {
+        "tick": base,
+        **{name: base * (getattr(theme, f) or 1) for name, f in _SCALED.items()},
+    }
+
+
 def _fit_sizes(
     theme: Theme,
     preset: Preset,
@@ -149,17 +156,18 @@ def _fit_sizes(
     adjustments: list[str],
     *,
     text_factor: float = 1.0,
+    inherited: Theme | None = None,
 ) -> Sizes:
+    """Text sizes within the preset's limits.
+
+    ``inherited`` is the theme without the plot's own settings. When the plot
+    sets only some scales, every other size is fitted as if it had set none,
+    and each explicit scale then multiplies the fitted body text.
+    """
     base = float(theme.font_size or 0) * text_factor
     if text_factor != 1.0:
         adjustments.append(f"text scaled x{text_factor:.2f} with width (scale_text)")
-    body = {
-        "tick": base,
-        "label": base * (theme.label_scale or 1),
-        "title": base * (theme.title_scale or 1),
-        "subtitle": base * (theme.subtitle_scale or 1),
-        "note": base * (theme.note_scale or 1),
-    }
+    body = _body_sizes(theme, base)
     requested = [
         f"{f}={getattr(theme, f):g}"
         for f in _TEXT_FIELDS
@@ -167,10 +175,17 @@ def _fit_sizes(
     ]
     if text_factor != 1.0:
         requested.append(f"scale_text (x{text_factor:.2f})")
-    if requested and not config.enforce_limits:
+    whole = text_factor != 1.0 or provenance.get("font_size") == PLOT_LAYER
+    if not requested or config.enforce_limits:
+        body = _clamp_sizes(body, preset, requested, adjustments)
+    elif whole or inherited is None:
         _keep_sizes(body, preset, requested, adjustments)
     else:
-        body = _clamp_sizes(body, preset, requested, adjustments)
+        body = _clamp_sizes(_body_sizes(inherited, base), preset, [], adjustments)
+        for name, field in _SCALED.items():
+            if provenance.get(field) == PLOT_LAYER:
+                body[name] = body["tick"] * (getattr(theme, field) or 1)
+        _keep_sizes(body, preset, requested, adjustments)
     panel = preset.chrome.panel_label_size or body["title"]
     return Sizes(panel=panel, **body)
 
@@ -182,6 +197,13 @@ _TEXT_FIELDS = (
     "subtitle_scale",
     "note_scale",
 )
+#: size -> the theme field that scales it relative to the body text.
+_SCALED = {
+    "label": "label_scale",
+    "title": "title_scale",
+    "subtitle": "subtitle_scale",
+    "note": "note_scale",
+}
 
 
 def _keep_sizes(
@@ -429,8 +451,14 @@ def resolve(
 
     text_factor = w / target.width() if scale_text else 1.0
     resolved = _fit_lines(merged.theme, preset, merged.provenance, adjustments)
+    scales_set = any(merged.provenance.get(f) == PLOT_LAYER for f in _SCALED.values())
     sizes = _fit_sizes(
-        resolved, preset, merged.provenance, adjustments, text_factor=text_factor
+        resolved,
+        preset,
+        merged.provenance,
+        adjustments,
+        text_factor=text_factor,
+        inherited=cascade(layers[1:]).theme if scales_set else None,
     )
 
     return Style(

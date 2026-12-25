@@ -19,7 +19,7 @@ from SecretPlots.core.missing import DropPolicy, handle_missing, numeric_array
 from SecretPlots.core.plot import Plot, RefAxis, _RefLine
 from SecretPlots.core.resolve import Style
 from SecretPlots.core.stats import bandwidth, gaussian_kde
-from SecretPlots.errors import DataShapeError, SmallSampleWarning, emit
+from SecretPlots.errors import DataShapeError, PolicyWarning, SmallSampleWarning, emit
 
 Stat = Literal["count", "frequency", "probability", "percent", "density"]
 Multiple = Literal["layer", "stack", "dodge"]
@@ -322,10 +322,28 @@ class HistogramPlot(Plot):
     def _groups(self) -> list[Any]:
         return list(self._samples.hue_order or [None])
 
-    def _values(self, group: Any) -> np.ndarray:
+    def _values(self, group: Any, edges: np.ndarray | None = None) -> np.ndarray:
+        """A group's values (``None``: everyone's); with ``edges``, only the
+        ones the bins cover."""
         frame = self._samples.frame
         rows = frame if group is None else frame[frame["hue"] == group]
-        return rows["x"].to_numpy(dtype=float)
+        values = rows["x"].to_numpy(dtype=float)
+        if edges is not None:
+            values = values[(values >= edges[0]) & (values <= edges[-1])]
+        return values
+
+    def _warn_outside(self, edges: np.ndarray) -> None:
+        total = len(self._samples.frame)
+        outside = total - len(self._values(None, edges))
+        if outside:
+            emit(
+                PolicyWarning,
+                f"{outside} of {total} values lie outside the bins "
+                f"({edges[0]:g} to {edges[-1]:g}) and are left out: n and the "
+                "shares count only the values shown. Widen binrange or the "
+                "bin edges to include them.",
+                stacklevel=6,
+            )
 
     @property
     def _log(self) -> bool:
@@ -366,6 +384,15 @@ class HistogramPlot(Plot):
             if high == low:
                 low, high = low - 0.5, high + 0.5
             edges = np.histogram_bin_edges(values, self._bins, range=(low, high))
+            if (
+                isinstance(self._bins, str)
+                and not self._log
+                and edges[1] - edges[0] < 1
+                and np.all(values == np.round(values))
+            ):
+                # Counts and other whole numbers: a rule that picks bins
+                # narrower than 1 leaves empty bins between the values.
+                edges = np.linspace(low, high, max(1, math.ceil(high - low)) + 1)
         else:
             edges = np.asarray(self._bins, dtype=float)
             if edges.ndim != 1 or len(edges) < 2 or (np.diff(edges) <= 0).any():
@@ -378,12 +405,16 @@ class HistogramPlot(Plot):
         return edges
 
     def _heights(self, edges: np.ndarray) -> dict[Any, tuple[np.ndarray, int]]:
-        """``stat`` value per bin and the number of values, per group."""
-        total = len(self._samples.frame)
+        """``stat`` value per bin and the number of binned values, per group.
+
+        Values outside the bins (a narrower ``binrange`` or explicit edges)
+        count nowhere, so probabilities still sum to 1 and density has area 1.
+        """
+        total = len(self._values(None, edges))
         widths = np.diff(edges)
         result = {}
         for group in self._groups:
-            values = self._values(group)
+            values = self._values(group, edges)
             counts = np.histogram(values, edges)[0].astype(float)
             norm = (total if self._common_norm else len(values)) or 1  # empty group
             if self._cumulative:
@@ -405,6 +436,7 @@ class HistogramPlot(Plot):
         source-data file). Generated columns that clash with your column
         names get a ``_computed`` suffix."""
         edges = self.bin_edges
+        self._warn_outside(edges)
         stat = f"cumulative_{self._stat}" if self._cumulative else self._stat
         # A count histogram's heights are the counts: one column, not two.
         count_col = "count"
@@ -459,6 +491,7 @@ class HistogramPlot(Plot):
         grouped = self._samples.hue_order is not None
         colors = self._group_colors(style, groups, grouped=grouped)
         edges = self.bin_edges
+        self._warn_outside(edges)
         heights = self._heights(edges)
         vertical = self._orient == "v"
         multiple = self._multiple if grouped else "layer"
@@ -563,7 +596,7 @@ class HistogramPlot(Plot):
         With ``log``, the density is per log10 unit; ``"density"`` and
         ``"frequency"`` (per linear unit) must then be converted by the caller.
         """
-        total = len(self._samples.frame)
+        total = len(self._values(None, edges))
         share = n / total if self._common_norm else 1.0
         widths = np.diff(np.log10(edges) if log else edges)
         width = float(np.mean(widths))
@@ -602,7 +635,7 @@ class HistogramPlot(Plot):
         theme = style.theme
         grouped = self._samples.hue_order is not None
         for group in self._groups:
-            values = self._values(group)
+            values = self._values(group, edges)
             n = heights[group][1]
             if n == 0:
                 continue  # a level of hue_order without data

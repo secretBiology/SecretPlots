@@ -649,7 +649,9 @@ class ForestPlot(Plot):
             marker: A matplotlib marker; ``"s"`` (square, default), ``"o"``,
                 ``"D"``...
             size: Marker diameter in pt (default: the theme's marker_size).
-                With ``weight=`` this is the size of the heaviest row.
+                With ``weight=`` the heaviest row is drawn 1.5 times this
+                size and lighter rows smaller, with area proportional to
+                weight.
             min_size: With ``weight=``, the smallest marker diameter in pt.
                 Default: none, so marker area stays exactly proportional to
                 weight and very light rows get tiny markers. Setting it keeps
@@ -1222,7 +1224,14 @@ class ForestPlot(Plot):
 
         # Marks.
         weights = self._frame["_w"].to_numpy(dtype=float)
-        max_weight = float(np.nanmax(weights)) if self._names["weight"] else 1.0
+        # Summary rows are diamonds: a pooled row's weight (often 100) must
+        # not shrink the studies' squares.
+        weights = np.where(self._frame["_l"].isin(self._summary), np.nan, weights)
+        max_weight = (
+            float(np.nanmax(weights))
+            if self._names["weight"] and np.isfinite(weights).any()
+            else 1.0
+        )
         if self._names["weight"]:
             self._warn_weights(style, weights, max_weight)
         for k, (panel_ax, panel) in enumerate(
@@ -1617,12 +1626,18 @@ class ForestPlot(Plot):
         )
 
     def _draw_legend(
-        self, ax: Axes, style: Style, *, n: int, title: str | None
+        self,
+        ax: Axes,
+        style: Style,
+        *,
+        n: int,
+        title: str | None,
+        handles: Sequence[Any] | None = None,
     ) -> None:
         # Called from _finish_axes (after the table is placed), not by the base.
         if self._names["hue"] is None or self._body.frame is None:
             return
-        super()._draw_legend(ax, style, n=n, title=title)
+        super()._draw_legend(ax, style, n=n, title=title, handles=handles)
         legend, kwargs = ax.get_legend(), self._legend_kwargs
         side = self._legend_side
         if legend is None or kwargs is None or side is None:

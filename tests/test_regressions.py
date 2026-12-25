@@ -51,7 +51,8 @@ def test_log_binwidth_and_explicit_range():
     p = sp.histogram([1, 2, 4, 8], binwidth=2).log("x")
     assert p.source_data()["count"].sum() == 4
     p = sp.histogram([0.5, 1, 2, 4, 8, 16], bins=3, binrange=(1, 8)).log("x")
-    assert p.source_data()["count"].sum() == 4
+    with pytest.warns(sp.PolicyWarning, match="2 of 6 values lie outside"):
+        assert p.source_data()["count"].sum() == 4
 
 
 @pytest.mark.parametrize("bad", [np.nan, np.inf, -0.1, 1.1])
@@ -606,3 +607,226 @@ def test_t_quantile_df1_tail(p):
 def test_ambiguous_wilcoxon_rejected(test):
     with pytest.raises(ValueError, match="ambiguous"):
         sp.box({"A": [1, 2, 3, 4, 5], "B": [2, 3, 4, 5, 6]}).compare(test=test)
+
+
+# Plots that used to render wrong numbers, sizes or labels without an error.
+
+
+def test_one_text_scale_override_keeps_other_sizes_clamped():
+    bars = {"a": 1, "b": 2}
+    default = sp.bar(bars).preset("nature").style().sizes
+    # Inside nature's 5-7 pt range: only the title changes, silently.
+    sizes = sp.bar(bars).preset("nature").theme(title_scale=1.2).style().sizes
+    assert sizes.title == pytest.approx(default.tick * 1.2)
+    assert (sizes.tick, sizes.label, sizes.note) == (
+        default.tick,
+        default.label,
+        default.note,
+    )
+    # Outside it: the explicit scale is kept with a warning, the rest stays put.
+    with pytest.warns(sp.LimitExceededWarning, match="note_scale=0.5"):
+        sizes = sp.bar(bars).preset("nature").theme(note_scale=0.5).style().sizes
+    assert sizes.note == pytest.approx(default.tick * 0.5)
+    assert (sizes.tick, sizes.label, sizes.title) == (
+        default.tick,
+        default.label,
+        default.title,
+    )
+
+
+def test_number_baseline_is_not_a_column_label():
+    df = pd.DataFrame(np.c_[np.arange(5) + 10, [3, 4, 5, 6, 7]])  # columns 0, 1
+    assert sp.area(df, x=0, y=1)._data.frame["y2"].tolist() == [0.0] * 5
+    assert sp.area(df, x=0, y=1, baseline=1)._data.frame["y2"].tolist() == [1.0] * 5
+    band = sp.fill_between(df, x=0, y1=1, y2=df[0])
+    assert band._data.frame["y2"].tolist() == [10, 11, 12, 13, 14]
+
+
+def test_stacked_area_end_labels_keep_the_sign():
+    d = pd.DataFrame(
+        {"x": [1, 2, 3] * 2, "g": ["a"] * 3 + ["b"] * 3, "y": [1, 2, 3, -4, -5, -6]}
+    )
+    p = sp.area(d, x="x", y="y", hue="g", stack=True).endlabels(values=".0f")
+    p.render()
+    texts = [t.get_text().replace("\N{MINUS SIGN}", "-") for t in p._end_texts]
+    assert texts[0].endswith(" 3")
+    assert texts[1].endswith("-6")
+
+
+def test_decision_curve_ignores_float_noise_in_thresholds():
+    rng = np.random.default_rng(0)
+    risk = np.round(rng.beta(2, 4, 400), 2)
+    df = pd.DataFrame({"y": (rng.random(400) < risk).astype(int), "m": risk})
+    default = sp.decision_curve(df, "y", "m").source_data()
+    # np.arange gives 0.41000000000000003 and the like.
+    noisy = sp.decision_curve(
+        df, "y", "m", thresholds=np.arange(0.01, 1.0, 0.01)
+    ).source_data()
+    assert np.allclose(default["net_benefit"], noisy["net_benefit"])
+
+
+def test_forest_summary_weight_does_not_shrink_studies():
+    studies = pd.DataFrame(
+        {
+            "study": ["A", "B", "C", "Overall"],
+            "or": [0.8, 0.6, 0.9, 0.75],
+            "lo": [0.5, 0.4, 0.6, 0.6],
+            "hi": [1.2, 0.9, 1.3, 0.92],
+        }
+    )
+
+    def sizes(weights):
+        plot = sp.forest(
+            studies.assign(w=weights), "study", "or", "lo", "hi", weight="w"
+        )
+        fig = plot.summary("Overall").markers(size=6).render()
+        return sorted(
+            line.get_markersize()
+            for ax in fig.axes
+            for line in ax.lines
+            if line.get_marker() == "s"
+        )
+
+    without = sizes([20, 50, 30, np.nan])
+    assert len(without) == 3
+    assert sizes([20, 50, 30, 100]) == pytest.approx(without)
+
+
+def test_triangle_mask_follows_displayed_order():
+    rng = np.random.default_rng(1)
+    corr = pd.DataFrame(rng.normal(size=(40, 6)), columns=list("ABCDEF")).corr()
+    shown = sp.heatmap(corr).mask("upper").cluster().source_data()
+    assert list(shown.index) != list("ABCDEF")  # clustering reordered it
+    assert (shown.isna().to_numpy() == np.triu(np.ones((6, 6), bool), 1)).all()
+
+
+def _horizontal_lines(ax):
+    return [
+        float(line.get_ydata()[0])
+        for line in ax.lines
+        if len(set(np.asarray(line.get_ydata(), float))) == 1
+    ]
+
+
+def test_heatmap_refline_number_is_an_edge_for_unlabelled_rows():
+    values = np.arange(20.0).reshape(5, 4)
+    assert _horizontal_lines(sp.heatmap(values).refline(2, axis="y").ax) == [2.0]
+    # Real integer labels are still names: the line goes through that row.
+    years = pd.DataFrame(values, index=[2019, 2020, 2021, 2022, 2023])
+    assert _horizontal_lines(sp.heatmap(years).refline(2020, axis="y").ax) == [1.5]
+
+
+def test_histogram_shares_count_only_binned_values():
+    x = np.random.default_rng(1).normal(50, 10, 1000)
+    inside = int(((x >= 40) & (x <= 60)).sum())
+    plot = sp.histogram(x, bins=10, binrange=(40, 60), stat="probability")
+    with pytest.warns(sp.PolicyWarning, match=f"{1000 - inside} of 1000 values"):
+        data = plot.source_data()
+    assert data["probability"].sum() == pytest.approx(1)
+    assert set(data["n"]) == {inside}
+    density = sp.histogram(x, bins=[40, 45, 50, 60], stat="density")
+    with pytest.warns(sp.PolicyWarning, match="outside the bins"):
+        data = density.source_data()
+    area = (data["density"] * (data["bin_end"] - data["bin_start"])).sum()
+    assert area == pytest.approx(1)
+
+
+def test_histogram_of_whole_numbers_has_no_empty_bins_between_values():
+    counts = np.random.default_rng(1).poisson(3, 2000)
+    plot = sp.histogram(counts)
+    assert np.allclose(np.diff(plot.bin_edges), 1)
+    assert plot.source_data()["count"].sum() == 2000
+    # A bin count the user chose is left alone.
+    assert len(sp.histogram(counts, bins=40).bin_edges) == 41
+
+
+def test_dates_are_not_plotted_as_numbers():
+    dt = pd.DataFrame(
+        {
+            "t": pd.to_datetime(["2024-01-01", "2024-02-01", "2024-03-01"]),
+            "v": [1.0, 2, 3],
+            "g": list("abc"),
+        }
+    )
+    for make in (
+        lambda: sp.scatter(dt, x="t", y="v"),
+        lambda: sp.line(dt, x="v", y="t"),
+        lambda: sp.bar(dt, x="g", y="t"),
+        lambda: sp.bar(dt.assign(t=dt["t"] - dt["t"].iloc[0]), x="g", y="t"),
+    ):
+        with pytest.raises(sp.DataShapeError, match="dates or durations"):
+            make()
+    assert sp.line(dt, x="t", y="v")._data.x_kind == "datetime"  # x may be dates
+
+
+def test_lowess_does_not_depend_on_x_units():
+    from SecretPlots.plots.scatter import _lowess
+
+    x = np.linspace(0, 10, 25)
+    y = 2 * x + 1
+    expected = 2 * np.linspace(0, 10, 100) + 1
+    for scale in (1, 1e-7, 1e7):
+        assert np.allclose(_lowess(x * scale, y, 0.5, "test").line, expected)
+
+
+def test_grouped_bar_legend_keeps_group_colors_with_highlight():
+    d = pd.DataFrame(
+        {
+            "x": np.repeat(["a", "b", "c"], 2),
+            "g": ["u", "v"] * 3,
+            "y": [1, 2, 3, 4, 5, 6.0],
+        }
+    )
+    ax = sp.bar(d, x="x", y="y", hue="g").highlight("b").ax
+    legend = [to_rgb(h.get_facecolor()) for h in ax.get_legend().legend_handles]
+    drawn = [to_rgb(bars.patches[1].get_facecolor()) for bars in ax.containers]
+    assert legend == drawn
+    assert legend[0] != legend[1]
+
+
+def test_ticklabels_list_follows_the_order_drawn():
+    d = {"ctrl": [0.0, 1, 2], "drug": [5.0, 6, 7]}
+    p = sp.box(d, order=["drug", "ctrl"]).ticklabels(["Drug", "Control"])
+    assert p._data.x_order == ["Drug", "Control"]
+    assert p._data.frame.groupby("x")["y"].mean()["Drug"] == 6
+
+
+def test_hazard_ratio_error_names_the_right_group():
+    df = pd.DataFrame(
+        {
+            "time": [1, 2, 3, 4, 5, 6, 7, 8],
+            "event": [0, 0, 0, 0, 1, 1, 1, 0],
+            "arm": [1, 1, 1, 1, 2, 2, 2, 2],
+        }
+    )
+    for order in ([1, 2], None):
+        with pytest.raises(sp.DataShapeError, match="no events in group '1':"):
+            sp.survival(df, hue="arm", hue_order=order).hazard_ratio().render()
+
+
+def test_renaming_keeps_earlier_colors_highlight_and_group_styles():
+    d = pd.DataFrame({"x": np.arange(6.0), "y": np.arange(6.0), "g": list("aabbcc")})
+    points = sp.scatter(d, x="x", y="y", hue="g").colors({"a": "#ff0000"})
+    assert points.grouplabels({"a": "Alpha"})._color_map == {"Alpha": "#ff0000"}
+    sp.scatter(d, x="x", y="y", hue="g").highlight("a").grouplabels(
+        {"a": "Alpha"}
+    ).render()
+
+    ax = sp.bar({"a": 1, "b": 2}).colors({"a": "#ff0000"}).ticklabels({"a": "A"}).ax
+    assert to_rgb(ax.patches[0].get_facecolor()) == to_rgb("#ff0000")
+
+    style = {"a": {"color": "#ff0000", "marker": "*", "linestyle": ":"}}
+    lines = sp.line(d, x="x", y="y", hue="g").encode_groups(style)
+    lines.grouplabels({"a": "Alpha"})
+    assert lines._color_map == {"Alpha": "#ff0000"}
+    assert lines._group_markers == {"Alpha": "*"}
+    assert lines._group_dashes == {"Alpha": ":"}
+
+
+def test_encode_groups_keeps_marker_settings():
+    d = pd.DataFrame({"x": [1, 2, 3] * 2, "g": list("aaabbb"), "y": np.arange(6.0)})
+    p = sp.line(d, x="x", y="y", hue="g").markers("D", size=9, filled=False)
+    p.encode_groups()
+    assert (p._markers, p._marker_size, p._marker_filled) == ("D", 9, False)
+    # Without earlier markers they are still switched on.
+    assert sp.line(d, x="x", y="y", hue="g").encode_groups()._markers == ""

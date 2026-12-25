@@ -77,18 +77,24 @@ class Tidy:
     def has_hue(self) -> bool:
         return self.hue_order is not None
 
+    def rename_map(
+        self, which: Literal["x", "hue"], labels: Sequence[Any] | Mapping[Any, Any]
+    ) -> dict[Any, Any]:
+        """``{old: new}`` for every category (``"x"``) or group (``"hue"``)."""
+        order = self.x_order if which == "x" else self.hue_order
+        what = "categories" if which == "x" else "groups"
+        return _rename_map(order, labels, what)
+
     def rename(
         self, which: Literal["x", "hue"], labels: Sequence[Any] | Mapping[Any, Any]
     ) -> "Tidy":
         """Rename categories (``"x"``) or groups (``"hue"``).
 
-        ``labels`` is either a list in data order (one name per category, in the
-        order they appear in your data) or a mapping ``{old: new}`` (partial is
-        fine).
+        ``labels`` is either a list in the order drawn (one name per category:
+        the order they appear in your data, or ``order=`` when given) or a
+        mapping ``{old: new}`` (partial is fine).
         """
-        order = self.x_order if which == "x" else self.hue_order
-        what = "categories" if which == "x" else "groups"
-        mapping = _rename_map(order, labels, what)
+        mapping = self.rename_map(which, labels)
         new_order = list(mapping.values())
         frame = self.frame.copy()
         frame[which] = _relabel(frame[which], mapping)
@@ -235,6 +241,22 @@ def _from_array(data: Any) -> tuple[pd.DataFrame, bool]:
     raise DataShapeError(f"Expected 1-D or 2-D data, got {arr.ndim}-D")
 
 
+def numbers(values: pd.Series, what: object) -> pd.Series:
+    """``values`` as numbers. Text raises, and so do dates and durations, which
+    ``pd.to_numeric`` would silently turn into nanoseconds since 1970."""
+    if pd.api.types.is_datetime64_any_dtype(
+        values
+    ) or pd.api.types.is_timedelta64_dtype(values):
+        raise DataShapeError(
+            f"Values in {what!r} are dates or durations, but numbers are needed "
+            "here. Convert them first, e.g. to days since a start date."
+        )
+    try:
+        return pd.to_numeric(values)
+    except (TypeError, ValueError):
+        raise DataShapeError(f"Values in {what!r} must be numeric") from None
+
+
 def tidy(
     data: Any,
     *,
@@ -266,10 +288,7 @@ def tidy(
         frame, _ = _from_array(data)
 
     frame = frame.reset_index(drop=True)
-    try:
-        frame["y"] = pd.to_numeric(frame["y"])
-    except (TypeError, ValueError):
-        raise DataShapeError(f"Values in {y_name or 'y'!r} must be numeric") from None
+    frame["y"] = numbers(frame["y"], y_name or "y")
     frame = handle_missing(
         frame, missing, values=["y"], keys=["x", *(["hue"] if "hue" in frame else [])]
     )

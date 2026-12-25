@@ -873,14 +873,21 @@ class HeatmapPlot(Plot):
 
     def _cell_mask(self) -> np.ndarray:
         """Hidden cells, in data order."""
-        shape = self._matrix.values.shape
+        values = self._matrix.values
         if self._mask is None:
-            return np.zeros(shape, bool)
+            return np.zeros(values.shape, bool)
         if isinstance(self._mask, str):
+            # The triangle is the one the reader sees, so it is built in the
+            # displayed order (after clustering or grouping) and mapped back.
+            layout = self._layouts()
+            rows = values.index.get_indexer(pd.Index(layout["row"].order))
+            cols = values.columns.get_indexer(pd.Index(layout["col"].order))
             k = 0 if self._mask_diagonal else 1
-            upper = np.triu(np.ones(shape, bool), k)
-            lower = np.tril(np.ones(shape, bool), -k)
-            return upper if self._mask == "upper" else lower
+            shown = np.ones(values.shape, bool)
+            shown = np.triu(shown, k) if self._mask == "upper" else np.tril(shown, -k)
+            hidden = np.zeros(values.shape, bool)
+            hidden[np.ix_(rows, cols)] = shown
+            return hidden
         return self._mask
 
     def source_data(self) -> pd.DataFrame:
@@ -1162,7 +1169,13 @@ class HeatmapPlot(Plot):
         in the middle of a group gap if there is one."""
         order, starts = self._cell_starts[axis]
         names = self._refline_categories(axis) or {}
-        if value in names or not _is_number(value):
+        labels = (
+            self._matrix.values.index if axis == "y" else self._matrix.values.columns
+        )
+        # Unlabelled rows/columns (an array, a default index) are numbered
+        # 0..n-1; those numbers are not names, so they count edges.
+        unnamed = isinstance(labels, pd.RangeIndex) and labels.start == 0
+        if not _is_number(value) or (value in names and not unnamed):
             return super()._refline_position(ax, axis, value)
         n = len(order)
         if float(value) != int(value) or not 0 <= value <= n:

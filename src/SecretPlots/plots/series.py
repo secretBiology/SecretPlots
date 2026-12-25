@@ -17,7 +17,7 @@ from matplotlib.path import Path
 from matplotlib.text import Annotation
 from matplotlib.ticker import ScalarFormatter
 
-from SecretPlots.core.data import _order, _relabel, _rename_map
+from SecretPlots.core.data import _order, _relabel, _rename_map, numbers
 from SecretPlots.core.missing import MissingPolicy, handle_missing
 from SecretPlots.core.plot import Plot, RefAxis
 from SecretPlots.core.resolve import Style
@@ -56,11 +56,16 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, int | float | np.number) and not isinstance(value, bool)
 
 
-def _column(spec: Any, data: pd.DataFrame | None, n: int, what: str) -> Any:
+def _column(
+    spec: Any, data: pd.DataFrame | None, n: int, what: str, *, scalar: bool = False
+) -> Any:
     """Values for one argument: a column name, one number for every row, or a
-    sequence of ``n`` values."""
+    sequence of ``n`` values. With ``scalar``, a number is always that number,
+    also when a column has the same (integer) label."""
     if spec is None:
         return None
+    if scalar and _is_number(spec):
+        return np.full(n, float(spec))
     if isinstance(spec, str) or (
         data is not None and isinstance(spec, Hashable) and spec in data.columns
     ):
@@ -199,7 +204,7 @@ def series(
         n = len(data)
         frame = pd.DataFrame({"x": _column(x, data, n, "x")})
         for key, spec in {**values, **groups}.items():
-            column = _column(spec, data, n, key)
+            column = _column(spec, data, n, key, scalar=key in others)
             if column is None:
                 continue
             frame[key] = column
@@ -213,15 +218,15 @@ def series(
                     frame[key], categories=data[spec].cat.categories
                 )
         names = {k: _name(v) for k, v in {"x": x, **values, **groups}.items()}
-        names = {k: v for k, v in names.items() if not _is_number(values.get(k))}
+        names = {
+            k: v
+            for k, v in names.items()
+            if not (k in others and _is_number(values[k]))
+        }
 
     for key in values:
         if key in frame:
-            try:
-                frame[key] = pd.to_numeric(frame[key])
-            except (TypeError, ValueError):
-                shown = names.get(key) or key
-                raise DataShapeError(f"Values in {shown!r} must be numeric") from None
+            frame[key] = numbers(frame[key], names.get(key) or key)
 
     x_kind: XKind
     if pd.api.types.is_datetime64_any_dtype(frame["x"]):
@@ -379,6 +384,7 @@ class SeriesPlot(Plot):
             changes["style_order"] = [mapping[v] for v in data.style_order or []]
         frame["hue"] = _relabel(frame["hue"], mapping)
         self._data = replace(data, frame=frame, **changes)
+        self._renamed(mapping)
         return self._data_changed()
 
     def ticklabels(self, *, rotation: float | None = None) -> Self:

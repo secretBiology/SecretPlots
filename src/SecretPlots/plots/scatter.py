@@ -12,7 +12,7 @@ from matplotlib.axes import Axes
 from matplotlib.markers import MarkerStyle
 
 from SecretPlots.core.colors import combined_alpha
-from SecretPlots.core.data import _order, _relabel, _rename_map
+from SecretPlots.core.data import _order, _relabel, _rename_map, numbers
 from SecretPlots.core.groups import group_styles
 from SecretPlots.core.missing import DropPolicy, handle_missing
 from SecretPlots.core.plot import Plot
@@ -131,12 +131,7 @@ def _points(
     shown = {"x": names[0], "y": names[1], "size": names[3]}
     for column in ("x", "y", "size"):
         if column in frame:
-            try:
-                frame[column] = pd.to_numeric(frame[column])
-            except (TypeError, ValueError):
-                raise DataShapeError(
-                    f"Values in {shown[column] or column!r} must be numeric"
-                ) from None
+            frame[column] = numbers(frame[column], shown[column] or column)
     frame = handle_missing(
         frame,
         missing,
@@ -212,6 +207,7 @@ def _lowess(x: np.ndarray, y: np.ndarray, frac: float, what: str) -> _Fit:
             f"A LOWESS fit for {what} needs at least 3 points with different x"
         )
     k = min(n, max(2, math.ceil(frac * n)))
+    spread = float(np.ptp(x))
     grid = np.linspace(x.min(), x.max(), _FIT_POINTS)
     line = np.empty_like(grid)
     for i, x0 in enumerate(grid):
@@ -230,7 +226,9 @@ def _lowess(x: np.ndarray, y: np.ndarray, frac: float, what: str) -> _Fit:
             sw = w.sum()
         mx, my = (w * x).sum() / sw, (w * y).sum() / sw
         sxx = (w * (x - mx) ** 2).sum()
-        slope = (w * (x - mx) * (y - my)).sum() / sxx if sxx > 1e-12 else 0.0
+        # Relative to the spread of x, so the fit does not depend on its units.
+        flat = sxx <= 1e-12 * sw * spread**2
+        slope = 0.0 if flat else (w * (x - mx) * (y - my)).sum() / sxx
         line[i] = my + slope * (x0 - mx)
     return _Fit(grid, line)
 
@@ -344,7 +342,14 @@ class ScatterPlot(Plot):
             changes["style_order"] = [mapping[v] for v in points.style_order or []]
         frame["hue"] = _relabel(frame["hue"], mapping)
         self._points = replace(points, frame=frame, **changes)
+        self._renamed(mapping)
         return self._changed()
+
+    def _renamed(self, mapping: Mapping[Any, Any]) -> None:
+        super()._renamed(mapping)
+        self._group_markers = {
+            mapping.get(k, k): v for k, v in self._group_markers.items()
+        }
 
     # --------------------------------------------------------------- drawing
     def _default_labels(self) -> dict[str, str | None]:

@@ -334,9 +334,18 @@ class LinePlot(SeriesPlot):
         self._data = replace(
             self._data, frame=frame, names=names, style_order=list(self._groups)
         )
-        if markers:
+        if markers and self._markers is None:
             self.markers()
         return self._data_changed()
+
+    def _renamed(self, mapping: Mapping[Any, Any]) -> None:
+        super()._renamed(mapping)
+        self._group_markers = {
+            mapping.get(k, k): v for k, v in self._group_markers.items()
+        }
+        self._group_dashes = {
+            mapping.get(k, k): v for k, v in self._group_dashes.items()
+        }
 
     def _data_changed(self) -> Self:
         self._table = self._aggregate()

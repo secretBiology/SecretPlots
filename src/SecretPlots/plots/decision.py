@@ -71,7 +71,9 @@ def _net_benefit(
     treat_all = prevalence - (1 - prevalence) * odds
     model = np.empty((w.shape[0], risks.shape[1], len(thresholds)))
     for j in range(risks.shape[1]):
-        treated = (risks[:, j][:, None] >= thresholds[None, :]).astype(float)
+        # Tolerant comparison: np.arange(0.05, 0.5, 0.01) holds values like
+        # 0.41000000000000003, which must still treat a patient at risk 0.41.
+        treated = (risks[:, j][:, None] >= thresholds[None, :] - 1e-9).astype(float)
         tp = (w * outcome) @ treated
         fp = (w * (1 - outcome)) @ treated
         model[:, j] = tp / total - fp / total * odds
